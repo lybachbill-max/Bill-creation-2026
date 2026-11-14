@@ -22,7 +22,8 @@ This skill generates a **Validation Assessment** that:
 3. Classifies each finding as **Critical / Major / Minor** with a clear required action
 4. Produces a **professional .docx** output ready for QS sign-off and filing
 5. Produces an **Annotated FRI Report (.docx)** — a copy of the inspector's **original** report, format unchanged, with a reviewer comment anchored at every line and photo where a finding was captured, so QC can correct the report in place (Step 7c)
-6. Produces a **Supplier CAPA Request (.docx)** whenever the findings require physical action by the factory (Step 7b)
+6. Produces a **Supplier CAPA Request (.docx)**, built live from the open findings, whenever a supplier action exists (Step 7b)
+7. Produces a **Corrected FRI Report (.docx)** — the original report with the IQA corrections in place and notes in the cells (Step 7d)
 
 All deliverables are **Word (.docx) only**. Do not produce PDF copies unless the user explicitly asks for one.
 
@@ -144,7 +145,7 @@ Work through all 10 checkpoints using the embedded criteria:
 | CP2 | Packing | L1/L2/L3 packing vs export packaging spec; shipping marks complete; ISPM 15 mark on solid-wood pallets | Missing ISPM 15 photo when wood pallets declared; carton spec mismatch |
 | CP3 | Artwork & labelling | All levels vs **RELEASED** print files; EAN-13/ITF-14 scan PASS; language completeness; GPSR Art. 9 identity + contact | Barcode not scanned; released-file version not cited | batch code + number carton
 | CP4 | Sample comparison | Product conforms to golden/reference sample (material, colour, construction) | No golden-sample reference recorded |
-| CP5 | Weight & dimensions | ≥5 cartons weighed + measured; deviation ≤ **±3%** vs QSD spec | >±3% marked PASS (Critical); <5 cartons measured |
+| CP5 | Weight & dimensions | ≥5 cartons weighed + measured; every value within the tolerance stated in the report template / QC Pack (Step 3g — never a fixed figure) | Out-of-tolerance value marked PASS / "within tolerance" (Critical); <5 cartons measured |
 | CP6 | Workmanship | AQL tally: Cr 0 / Ma 2.5 (1.0 outdoor furniture) / Mi 4.0; Ac/Re per GIL-II | Found > Ac but class marked PASS (Critical); tally ≠ defect photos |
 | CP7 | On-site tests | Department test rows executed at S3 (S1 outdoor furniture); clause + method + n + result recorded | Row blank/"NOT TESTED" without justification |
 | CP8 | Disposal data | Packaging weight + material type per SKU recorded (PPWR data feed) | Table absent or partial |
@@ -580,30 +581,6 @@ An `RG-` reaches the supplier only as the physical instruction, e.g. "do not pri
 - no empty separators;
 - headings keep-with-next.
 
-### Step 7d — Generate the Corrected FRI Report (the annotated findings applied in place)
-
-A **copy of the original `.docx`**, with the same format, text and photos as the original. The IQA corrections are applied **in place** so the reader sees the corrected report directly.
-
-1. **Value corrections:** in the cell that is wrong (CP summary results, measurement-table requirement / result, appearance check, CP7 summary), the original run is **struck through** and the corrected value is appended in red: `→ <corrected value> (IQA)`. Examples: `Pending → Failed (colour differs from the sample) (IQA)`; `Within the tolerance → Out of tolerance: M 2.8 kg vs 3.5 kg spec (−20.0 %) (IQA)`.
-2. **Overall result and header "Result:":** struck and corrected to **Failed** when a product `NC-` is open, **Pending** when only report or requirement items are open, **Passed** otherwise. The status word may sit in the paragraph after the "Overall Result:" label; correct it there.
-3. **Notes inside the cells** (fri-validate-correct format): bold red on yellow, placed in the cell the finding concerns.
-   - **Narrow or number cell** (< 2200 twips, e.g. Sample size, Cr/Ma/Mi, Result): the note goes to the widest cell of the same row.
-   - **Prefixes:** `► TO BE COMPLETED:` (data or photo to add) · `► TO BE CONFIRMED:` (value present but doubtful, `NC-`, `RG-`) · `► INFO:` (`OB-`, context).
-   - **Note text:** `<ID> <finding> → <action>`.
-   - **Recommendation:** the IQA recommendation goes as `► INFO:` on "Overall Result".
-   - **Proven value corrections**, each with an INFO note: Defectives Accepted = Ac of the sample really inspected; inspection date dd/mm/yyyy.
-4. **Open items:** an "Open items — IQA validation <ref> (n)" list just before "End report".
-
-**Never** delete or retype the inspector's original values, and never move or recompress photos.
-
-**Check before delivering:**
-- XML well-formed;
-- the original words and photos all still present;
-- each correction landed in the intended cell (report any that could not be placed);
-- every open finding has its note.
-
-**File:** `FRI_Corrected_<ALLY>_<SUPPLIER>_<PO>.docx` (unknown parts dropped). It is delivered with the Annotated report (comments only) and the Supplier CAPA.
-
 ### Step 7c — Generate the Annotated FRI Report (reviewer comments in the report itself)
 
 Always produce this third deliverable. It is the inspector's report with a Word comment anchored at **each place in the report where a finding was captured**, so the inspector and QS see every `F-`/`NC-` item in context and can correct the report line by line. It complements — never replaces — the Validation Assessment.
@@ -651,6 +628,30 @@ Always produce this third deliverable. It is the inspector's report with a Word 
 **Verify:** count `commentReference` in `document.xml` = `w:comment` count in `comments.xml`, and every finding ID appears in at least one comment. To check placement visually, export to PDF with comments in the margin (`soffice --convert-to 'pdf:writer_pdf_Export:{"ExportNotesInMargin":{"type":"boolean","value":"true"}}'`) for **your own check only**. Do not deliver that PDF.
 
 Save as `<original file name>_ANNOTATED.docx` (Rev.n suffix on re-issue), e.g. `FRI_report_PX3810-2026_Wash_Basin_ANNOTATED.docx`.
+
+### Step 7d — Generate the Corrected FRI Report (the annotated findings applied in place)
+
+A **copy of the original `.docx`**, with the same format, text and photos as the original. The IQA corrections are applied **in place** so the reader sees the corrected report directly.
+
+1. **Value corrections:** in the cell that is wrong (CP summary results, measurement-table requirement / result, appearance check, CP7 summary), the original run is **struck through** and the corrected value is appended in red: `→ <corrected value> (IQA)`. Examples: `Pending → Failed (colour differs from the sample) (IQA)`; `Within the tolerance → Out of tolerance: M 2.8 kg vs 3.5 kg spec (−20.0 %) (IQA)`.
+2. **Overall result and header "Result:":** struck and corrected to **Failed** when a product `NC-` is open, **Pending** when only report or requirement items are open, **Passed** otherwise. The status word may sit in the paragraph after the "Overall Result:" label; correct it there.
+3. **Notes inside the cells** (fri-validate-correct format): bold red on yellow, placed in the cell the finding concerns.
+   - **Narrow or number cell** (< 2200 twips, e.g. Sample size, Cr/Ma/Mi, Result): the note goes to the widest cell of the same row.
+   - **Prefixes:** `► TO BE COMPLETED:` (data or photo to add) · `► TO BE CONFIRMED:` (value present but doubtful, `NC-`, `RG-`) · `► INFO:` (`OB-`, context).
+   - **Note text:** `<ID> <finding> → <action>`.
+   - **Recommendation:** the IQA recommendation goes as `► INFO:` on "Overall Result".
+   - **Proven value corrections**, each with an INFO note: Defectives Accepted = Ac of the sample really inspected; inspection date dd/mm/yyyy.
+4. **Open items:** an "Open items — IQA validation <ref> (n)" list just before "End report".
+
+**Never** delete or retype the inspector's original values, and never move or recompress photos.
+
+**Check before delivering:**
+- XML well-formed;
+- the original words and photos all still present;
+- each correction landed in the intended cell (report any that could not be placed);
+- every open finding has its note.
+
+**File:** `FRI_Corrected_<ALLY>_<SUPPLIER>_<PO>.docx` (unknown parts dropped). It is delivered with the Annotated report (comments only) and the Supplier CAPA.
 
 ### Step 8 — Save and Present
 
@@ -760,6 +761,7 @@ flowchart TD
 | `qsd-qcp` / `qcp-excel-generator` | Requirement source for Step 5.2; updated at RCA close-out when the non-detection branch points to the inspection matrix |
 | `fri-report-template-generator` | **Upstream** — produces the ARENA FRI Standard (template + guideline, document ID `ARENA-FRI-STD-<CAT>-Vx`) and the requirement checklist `.xlsx` that Step 3e applies; checklist and guideline updated at RCA close-out when the FRI form failed to capture the defect |
 
+> **v3.7.1 (2026-11-14):** consistency pass — CP5 criterion in the Step 3 table now refers to the report / QC Pack tolerances (Step 3g) instead of a fixed ±3 %; deliverables list names the Corrected FRI Report; Step 7c placed before Step 7d.
 > **v3.7 (2026-11-14):** precision rules from JUMBO / VAN HOISEN PO 7211182221:
 > - **New Step 3g:**
 >   - measurement deviations computed per value against the report's own tolerances (no fixed ±3 %; tolerance figures are never deviations; natural vs industrial material from the description);

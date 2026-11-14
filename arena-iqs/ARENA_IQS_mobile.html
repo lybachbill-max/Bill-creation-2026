@@ -2095,7 +2095,7 @@ button.bk-nc.fri-out{border:0;border-left:4px solid var(--bd);font:inherit;color
 <div id="page-fri-val" class="page">
   <div class="bc"><a onclick="go('orders',null)">Order Fulfilment</a><span class="sep">›</span><span class="cur">FRI Validation Report</span></div>
   <div class="ph">
-    <div class="ph-l"><h2>FRI Validation Report</h2><p>Validate the submitted FRI report before SRC issue · Thẩm định báo cáo FRI trước khi cấp SRC — rules: fri-validation v2.9 (CP1–CP10, findings F- / NC- / RG- / OB-, AQL ISO 2859-1)</p></div>
+    <div class="ph-l"><h2>FRI Validation Report</h2><p>Validate the submitted FRI report before SRC issue · Thẩm định báo cáo FRI trước khi cấp SRC — rules: fri-validation v3.7 (CP1–CP10, findings F- / NC- / RG- / OB-, AQL ISO 2859-1, tolerances of the report)</p></div>
     <div class="ph-r" style="display:flex;gap:8px;flex-wrap:wrap">
       <span id="fri-import-msg" class="fri-note" style="align-self:center"></span>
       <input type="file" id="fri-import-input" accept=".docx,.docm,.doc,.xlsx,.xlsm,.xls,.csv,.pdf" style="display:none" onchange="friImportAny(this)"/>
@@ -2116,7 +2116,7 @@ const FRI_CPS = [
   ['CP2','Packing','L1/L2/L3 packing vs export packaging spec; shipping marks complete; ISPM 15 mark on solid-wood pallets'],
   ['CP3','Artwork & labelling','All levels vs RELEASED print files; EAN-13 / ITF-14 scan PASS; languages; GPSR Art. 9 identity + contact; batch code + carton no.'],
   ['CP4','Sample comparison','Conforms to golden / reference sample (material, colour, construction)'],
-  ['CP5','Weight & dimensions','≥5 cartons weighed + measured; deviation ≤ ±3% vs QSD spec'],
+  ['CP5','Weight & dimensions','≥5 cartons weighed + measured; every value within the tolerance stated in the report / QC Pack'],
   ['CP6','Workmanship','AQL tally Cr 0 / Ma 2.5 (1.0 outdoor furniture) / Mi 4.0; Ac/Re per the sample size inspected'],
   ['CP7','On-site tests','Department test rows at S3 (S1 outdoor furniture); clause + method + n + result recorded'],
   ['CP8','Disposal data','Packaging weight + material type per SKU recorded (PPWR data feed)'],
