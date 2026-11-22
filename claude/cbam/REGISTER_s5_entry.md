@@ -1,7 +1,7 @@
 # Register §5 — pending skill patches (add to canonical register, Project "Cycletech")
 | Skill | New rev | Reason | File |
 |---|---|---|---|
-| cbam-default-value-po-cost | v3.1a (22 Nov 2026) | Master CBAM skill; stale sheet refs; EEA-3/GB/NI per rulebook §2; OJ-checked declarant calendar; COM(2025) 989 WATCH CNs | claude/cbam/cbam-default-value-po-cost.zip |
+| cbam-default-value-po-cost | v3.2 (22 Nov 2026) | Master CBAM skill; release = ETD + transit (next-year headline); bundled scripts/ + regression check (8 Project scripts still to copy in); stale sheet refs; EEA-3/GB/NI per rulebook §2; OJ-checked declarant calendar; COM(2025) 989 WATCH CNs | claude/cbam/cbam-default-value-po-cost.zip |
 | cbam-compliance-assessment | 3.1 (22 Nov 2026) | Rev 2.0 conflicted with rulebook §2 and IR 2026/1740; now a screen with OJ-checked dates/penalties, UK CBAM + NI, downstream list by department | claude/cbam/cbam-compliance-assessment.zip |
 
 ## Register entries — verified 22 Nov 2026 (V)

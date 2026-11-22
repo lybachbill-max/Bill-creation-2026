@@ -3,7 +3,7 @@ name: "cbam-default-value-po-cost"
 description: "Use to turn an uploaded P.O., P.I. or supplier offer into the A.R.E.N.A. CBAM cost workbook (cost per line and per piece at default values; route A vs B vs C) AND the pre-filled official CBAM Communication Template v2.1.1 for the supplier's installation, with the bilingual default-to-actual guideline (data checklist mapped to template cells, break-even mill SEE). Triggers: CBAM cost per PO/PI/offer, CBAM default value, CBAM actual value, CBAM communication file, CBAM surcharge next to FOB, default to actual, chi phí CBAM theo PO."
 ---
 
-# CBAM cost + Communication file from a P.O. / P.I. / offer — default (A), mixed (B), actual (C) — v3.1 (22 Nov 2026)
+# CBAM cost + Communication file from a P.O. / P.I. / offer — default (A), mixed (B), actual (C) — v3.2 (22 Nov 2026)
 
 > **Role (ARENA rulebook rev. c2 §2):** A.R.E.N.A. Vietnam is a pure sourcing office. It is **never** the CBAM declarant, importer, registrant or payer.
 > It prepares CBAM drafts **only on the Ally's written request, case by case**. The Ally's authorised CBAM declarant (or its indirect customs
@@ -35,7 +35,7 @@ Why output 2 is a pre-filled data request under route A: template v2.1.1 accepts
 8. **CBAM sits next to FOB, never inside it** — FOB is the basis of the customs value. Cost-sharing (surcharge vs supplier concession) is a commercial decision between supplier and Ally; A.R.E.N.A. only shows the numbers.
 9. **Default route needs a documented justification and a named Ally authoriser** (ways-of-working rule). The gate shows `OPEN` until the request ref., authoriser and date are filled, and `STOP` if the destination does not start with 'EU-27'.
 10. **Actual values (route C)** (IR 2025/2620 Eq. 2–5): SEE = (direct emissions of the process + Σ precursor t × precursor SEE) ÷ t produced, **no mark-up**; SEFA = factor × CSCF × BMg* (Col. A, the good's own process) + Σ m_i × SEFA_i, where m_i = t of precursor i per t of good and SEFA_i = the producer's verified SEFA, else factor × CSCF × BMg (Col. B) of the precursor CN/route. Actual data is declarable **only when verified** by an accredited verifier (Reg. 2023/956 Art. 8, IR 2025/2546); unverified actual inputs fall back to the default and the pack says "NOT declarable".
-11. **Release date**: CBAM year, factor, mark-up and price follow the EU customs release, not ETD. If the document has ETD only, use it as a flagged proxy and show the next-year sensitivity when ETD + transit can cross 31 Dec.
+11. **Release date**: CBAM year, factor, mark-up and price follow the EU customs release, not ETD. If the document has ETD only, set the release date = **ETD + transit** (forwarder schedule; if none, 35 days Asia → EU sea as **ASSUMPTION**) and pass it with `--release`, flagged with a cell comment. **When ETD + transit crosses 31 Dec, the headline (`1_Summary`, reply table) uses the next CBAM year** (factor, mark-up, planning price); the earlier year stays as the sensitivity. Never count such a P.I. in the earlier year's 50 t total without saying so.
 12. Bilingual EN (top) / VN (below) on guidance and labels; the official template stays in English. Plan first, wait for approval (rulebook §10); never overwrite a user file — work on copies, always write new files.
 
 ## Route ladder (explained to users in `4_Default_to_Actual`)
@@ -57,7 +57,7 @@ Route C beats A only when the actual SEE is low enough: the break-even mill SEE 
 ## Workflow
 **Step 0 — Gate G0 (request).** Confirm: Ally name, the Ally's written request reference/date, EU Member State, declarant. If no written request → stop and offer to draft the request email. Show the user a short plan and wait for approval.
 
-**Step 1 — Scripts.** Read the Project "CBAM" docs `claude/cbam-default-value-po-cost/*.py` with `project_read` (byte-exact reference copies) and write them to a work folder, e.g. `/home/claude/cbam/scripts/`. Outside the CBAM Project: ask the user to open the CBAM Project or attach the scripts — never rewrite them from memory. Requires `openpyxl`, `pandas`, `lxml`, `pycountry` (`pip install --break-system-packages` if missing). Copy every upload to its own work folder first and run Python with `-I`.
+**Step 1 — Scripts.** Load in this order: (1) the skill's own `scripts/` folder (bundled copies, listed in `scripts/MANIFEST.md` with SHA-256); (2) the Project "CBAM" docs `claude/cbam-default-value-po-cost/*.py` with `project_read`; (3) files attached by the user. Copy them to a work folder, e.g. `/home/claude/cbam/scripts/`. If a bundled file's hash differs from the manifest, or the Project copy is newer, use the Project copy and say so. If none is available: say so, run only `scripts/regression_check.py` (independent route-A cross-check, snapshot values, not a deliverable) and ask the user to attach the scripts — never rewrite them from memory. Requires `openpyxl`, `pandas`, `lxml`, `pycountry` (`pip install --break-system-packages` if missing). Copy every upload to its own work folder first and run Python with `-I`.
 
 **Step 2 — Fetch the official values (every run).** `python3 -I oj_defaults.py fetch <ojdir>` downloads IR (EU) 2026/1740 and IR (EU) 2025/2620 and parses them into `oj_data.json`. EUR-Lex answers scripts with a bot challenge (HTTP 202, AWS WAF) — the script then uses the Publications Office **Cellar API** (`https://publications.europa.eu/resource/celex/32026R1740` and `32025R2620`, `Accept: application/xhtml+xml`, `Accept-Language: eng`); same OJ text, verified identical on 21 Nov 2026. Never try to solve or bypass the challenge. If both fail, say so, ask the user to attach the OJ HTML, and do not fall back silently to the snapshot. Spot-check with `python3 -I oj_defaults.py lookup <ojdir> 73269098 VN 2026` (must give 2.37, BMg 1.491); if it differs from the snapshot, the OJ fetch wins — tell the user a newer correction may exist and check for amendments to IR 2025/2621 after 31 Jul 2026.
 
@@ -185,8 +185,11 @@ Same frame; factory made 120 t, own direct emissions 6 tCO₂e, used 128 t HR co
 - Certificates 0.756 per t · **€0.529 per piece** (route A €0.807; route B with the coil at default 2.255 cert./t = €1.578)
 - Break-even mill SEE (C = A): 2.47 (2026), 2.69 (2027), 2.91 (2028) tCO₂e/t of coil — the `4_Default_to_Actual` calculator reproduces 2.472.
 
-## Test run (21 Nov 2026)
-DIHAFO → HGB P.O. 4500004675 (steel plant caddies) and Swisstec → PEVEX P.I. 03 Aug 2026 / 26102026 (wood and drywall screws): Swisstec 12.774 t / €1,319.79 and 36.045 t / €3,724.19 (ESTIMATE; ≈ €4,523 if released in 2027); PEVEX 2026 total 48.8 t if both clear in 2026 (de minimis pending Ally); DIHAFO P.I. has no weight → open item; 18 lines of P.I. 26102026 had net × qty > gross weight. None of the P.I.s carried CN or origin.
+## Test runs
+- **21 Nov 2026** — DIHAFO → HGB P.O. 4500004675 (steel plant caddies) and Swisstec → PEVEX P.I. 03 Aug 2026 / 26102026 (first versions): Swisstec 12.774 t / €1,319.79 and 36.045 t / €3,724.19 (ESTIMATE; ≈ €4,523 if released in 2027); DIHAFO P.I. has no weight → open item; 18 lines of P.I. 26102026 had net × qty > gross weight. These versions carried no CN and no origin.
+- **22 Nov 2026 (regression)** — Swisstec → PEVEX **revised** P.I.s (`…PI-03.Aug.2026_revised.xlsx`, `…PI-26102026_3_CONTS-Revised.xlsx`), recomputed independently with `scripts/regression_check.py`: identical results (64 + 78 lines; 12.774 t / 16.03 cert. / €1,319.79; 36.045 t / 45.24 cert. / €3,724.19 at 2026, €4,522.68 at 2027; 18 NW × qty > GW lines). The revised P.I.s print **origin "Viet Nam"** (document value, no longer an assumption); CN still absent → PROPOSED (132 lines 7318 12 90, 10 lines 7318 14 99, same default/BMg). P.I. 26102026 ETD 16 Dec 2026 → release 2027 under rule 11 → headline **€4,522.68**; PEVEX 2026 total from Swisstec then 12.774 t, not 48.8 t. Pipeline scripts not available in that session → workbook/Communication outputs not re-tested.
+
+**Regression expectations** (`python3 -I scripts/regression_check.py <PI files>` must reproduce): 12.774 t / €1,319.79 and 36.045 t / €3,724.19 (2026) / €4,522.68 (2027). Any difference means a rule or snapshot changed — find out which before delivering.
 
 ## Reply template (short and practical — the files carry the detail)
 1. Verdict line: scope, PASS / PENDING ACTIONS / FAIL.
@@ -205,9 +208,12 @@ DIHAFO → HGB P.O. 4500004675 (steel plant caddies) and Swisstec → PEVEX P.I.
 | `build_communication.py` | Case JSON(s) → pre-filled Communication Template per installation × year |
 | `fill_template.py` | Routes B/C: route_b.json → filled Communication Template |
 | `build_pack.py` | v1 pack builder; used for `4B_Route_Compare` with route_b.json |
-The inline script copies of v1 were removed from this file: the Project copies are the only reference, so they cannot drift.
+| `regression_check.py` | Independent route-A cross-check (no pipeline dependency; snapshot values for 7318 VN only) — test tool, never a deliverable |
+
+Bundled copies live in the skill's `scripts/` folder and are versioned with this file (`scripts/MANIFEST.md` holds the SHA-256 of each; the Project copy wins if they differ). The skill zip must be rebuilt whenever a script changes.
 
 ## Change log
+- v3.2 (22 Nov 2026): rule 11 — release = ETD + transit; headline uses the next CBAM year when it crosses 31 Dec; test-run notes updated for the revised Swisstec P.I.s (origin on document); scripts bundled in `scripts/` (load order skill → Project → attachment, SHA-256 manifest) + `regression_check.py` with expected results.
 - v3.1a (22 Nov 2026): declarant calendar OJ-checked (Art. 2a, 6, 17(7a), 20, 22, 25, 26; Dir. 2003/87/EC Art. 16); COM(2025) 989 WATCH list by CN in Step 4.
 - v3.1 (22 Nov 2026): master CBAM skill (cbam-compliance-assessment rev 3.0 now hands off here for all values); title/version aligned; stale sheet references fixed (`2_Lines` col AB, `1_Summary` gate); EEA-3 / GB / NI wording aligned to rulebook rev. c2 §2; declarant calendar added (30 Sep deadline, 50 t, penalties — VERIFY). No calculation change.
 - v3 (22 Nov 2026): compact output — 4 visible sheets (Summary, Lines, Open items, Default→actual), reference tables hidden, steps grouped; grouped open-items list incl. Communication-file cells; € if released 2027/2028 per P.O.; semantic gate keys; landscape print; short reply template. Same calculations (worked examples unchanged).
