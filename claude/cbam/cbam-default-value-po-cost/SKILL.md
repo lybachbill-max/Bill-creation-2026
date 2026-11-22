@@ -83,7 +83,7 @@ Route C beats A only when the actual SEE is low enough: the break-even mill SEE 
  "product_names":{"73181290":"Wood screws, steel, not stainless"},"precursor_origin":{}}
 ```
 `python3 -I build_communication.py "CBAM Communication template for installations_en_20241213.xlsx" <ojdir> comm_<Supplier>.json CBAM_Communication_<Supplier>_<Year>_PREFILLED_DRAFT.xlsx`
-- Use the official template file from the Project (copy, never edit the original). One goods category per file (split steel and aluminium).
+- Use the bundled template `scripts/CBAM Communication template for installations_en_20241213.xlsx` (official v2.1.1 + A.R.E.N.A. `CBAM_Fill_Guide` sheet, owner-confirmed; SHA-256 in `scripts/MANIFEST.md`), else the Project copy. Copy it, never edit the original. The `CBAM_Fill_Guide` sheet is internal guidance — delete it from the copy before the file is sent to a supplier only if the Ally asks for a clean Commission file. One goods category per file (split steel and aluminium).
 - Blue = pre-filled by A.R.E.N.A.; coral = supplier fills (A_InstData I19–I32, I26, F102…; D_Processes L16/L27/L41/L54; E_PurchPrec L(b+3)/L(b+14)/L(b+24) per block). Precursor SEE is filled only when the mill country is known; otherwise its comment lists default × mark-up for VN / CN / IN / ID / Other. Writes `<out>_open_items.json`.
 - Precursors are PROPOSED from `precursors.py`: screws/bolts → wire rod 7213 91 49 or drawn wire 7217 10 39; wire articles → drawn wire; sheet articles (7326, 7323) → CR sheet 7209 17 90, HR coil 7208 39 00, galvanised 7210 49 00, tube 7306 30 77; structures → HR coil / tube; tubes → HR coil; aluminium → profiles 7604 29 90 or unwrought 7601 20. The supplier confirms from BOM / purchase invoices / mill certificates.
 
