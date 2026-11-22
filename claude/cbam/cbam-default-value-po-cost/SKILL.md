@@ -47,10 +47,12 @@ Why output 2 is a pre-filled data request under route A: template v2.1.1 accepts
 
 Route C beats A only when the actual SEE is low enough: the break-even mill SEE (per import year) is the key negotiation figure with the supplier. Route B is **not always cheaper**: a Vietnamese fabricator using Chinese HR coil at its default (3.187 × 1.1) can exceed the Viet Nam final-good default (2.37 × 1.1). Always show the comparison; the declarant chooses. The template's old "precursors < 20 %" guidance was a transitional-period rule; IR 2025/2547 Art. 15 sets no such limit.
 
-## Declarant calendar (context for the Ally — not an A.R.E.N.A. obligation)
-- Annual CBAM declaration + certificate surrender for 2026 imports: **30 Sep 2027** (Omnibus (EU) 2025/2083 — VERIFY against OJ; was 31 May before the Omnibus). Certificate sales start in 2027 (VERIFY date).
-- Importers above 50 t/year need authorised-declarant status; applications filed by 31 Mar 2026 allowed imports to continue pending authorisation.
-- Penalty for certificates not surrendered: €100/tCO₂e indexed (Art. 26(1), via Directive 2003/87/EC Art. 16(3)) — VERIFY; penalty for importing without authorisation: VERIFY Art. 26 as amended.
+## Declarant calendar (context for the Ally — not an A.R.E.N.A. obligation; OJ-checked 22 Nov 2026)
+- Annual CBAM declaration + certificate surrender: **30 Sep** of the following year, first **30 Sep 2027** for 2026 (Reg. 2023/956 Art. 6(1), 22(1) as amended by 2025/2083).
+- Certificate sales from **1 Feb 2027** (Art. 20(1)); from 2027 the declarant holds ≥ 50 % of year-to-date embedded emissions at each quarter end (Art. 22(2)).
+- 50 t net mass per importer per calendar year, all CN codes aggregated; above it, all that year's imports count (Art. 2a). Applicants by 31 Mar 2026 may import pending authorisation (Art. 17(7a)).
+- Penalties: certificates not surrendered = EUR 100/tCO₂e indexed to EU CPI (Art. 26(1); Dir. 2003/87/EC Art. 16(3)–(4); indexed figure VERIFY). Import without authorisation = 3–5 × that, per certificate (Art. 26(2)); above 50 t without authorisation = on the whole year's emissions (Art. 26(2a)).
+- Vietnam (Art. 9): pilot ETS with free allocation reported → no carbon price effectively paid unless documented (VERIFY — secondary sources only).
 
 ## Workflow
 **Step 0 — Gate G0 (request).** Confirm: Ally name, the Ally's written request reference/date, EU Member State, declarant. If no written request → stop and offer to draft the request email. Show the user a short plan and wait for approval.
@@ -67,7 +69,7 @@ Route C beats A only when the actual SEE is low enough: the break-even mill SEE 
   - Line notes in the case JSON (`notes` per line: F CN, G origin, H qty, I mass, J price, K date) become cell comments; add any extra note (e.g. two price sheets on one P.I.) by editing the JSON.
 - PDF: extract text (pdfplumber), then write the case JSON (or `lines.csv`) by hand with the same fields: `ally, po_no, line, item_ref, description, cn8, origin, qty_pcs, kg_per_pc, fob_usd_pc, eu_release_date` (+ optional `carbon_price_paid_eur`, `price_override_eur`). `origin` = country of origin of the **good**; `kg_per_pc` = net mass of the CBAM material (steel/aluminium) in one piece, without packaging or non-CBAM parts; `eu_release_date` = actual or expected EU customs release (ETA + clearance).
 
-**Step 4 — Scope screen.** A CN is a CBAM good only if the "Other Countries and Territories" table of Annex I lists it (prefix match). Out-of-scope lines (e.g. 7314 mesh, 7317 nails, 7323 household articles, 9401/9403 furniture) carry no cost; keep them visible as "Out of CBAM scope — no cost". Mention the Chapter 94 / downstream extension proposal COM(2025) 989 as WATCH where relevant.
+**Step 4 — Scope screen.** A CN is a CBAM good only if the "Other Countries and Territories" table of Annex I lists it (prefix match). Out-of-scope lines (e.g. 7314 mesh, 7317 nails, 7323 household articles, 9401/9403 furniture) carry no cost; keep them visible as "Out of CBAM scope — no cost". Mention COM(2025) 989 as **WATCH** (proposal, from 1 Jan 2028 if adopted) where the line is in its annex: e.g. 7314 fencing/mesh, 7317 nails, 7323 9x household articles, ex-8302 fittings, 9401 79 00 metal-frame seats, ex-9403 20 metal furniture (see cbam-compliance-assessment Step 5). 82 hand tools and 9405 lighting are not in the proposal.
 
 **Step 5 — Cost workbook (output 1).** Build the Communication file first (Step 6): its `_open_items.json` feeds `3_Open_Items`.
 `python3 -I build_template.py <ojdir> ARENA-CBAM-DV-TEMPLATE-Rev3.xlsx` builds the blank compact template (hidden `_Param`, `_Defaults` = all 122 Annex I country tables × 260 CN rows with the Other-table fallback pre-applied, `_Bench` by CN|route, `_Countries` ISO2 → Annex I name, `_Scope`; A4 landscape, one page wide). Then
@@ -206,6 +208,7 @@ DIHAFO → HGB P.O. 4500004675 (steel plant caddies) and Swisstec → PEVEX P.I.
 The inline script copies of v1 were removed from this file: the Project copies are the only reference, so they cannot drift.
 
 ## Change log
+- v3.1a (22 Nov 2026): declarant calendar OJ-checked (Art. 2a, 6, 17(7a), 20, 22, 25, 26; Dir. 2003/87/EC Art. 16); COM(2025) 989 WATCH list by CN in Step 4.
 - v3.1 (22 Nov 2026): master CBAM skill (cbam-compliance-assessment rev 3.0 now hands off here for all values); title/version aligned; stale sheet references fixed (`2_Lines` col AB, `1_Summary` gate); EEA-3 / GB / NI wording aligned to rulebook rev. c2 §2; declarant calendar added (30 Sep deadline, 50 t, penalties — VERIFY). No calculation change.
 - v3 (22 Nov 2026): compact output — 4 visible sheets (Summary, Lines, Open items, Default→actual), reference tables hidden, steps grouped; grouped open-items list incl. Communication-file cells; € if released 2027/2028 per P.O.; semantic gate keys; landscape print; short reply template. Same calculations (worked examples unchanged).
 - v2 (21 Nov 2026): outputs = cost workbook + pre-filled Communication file (+ B/C file with supplier data); `8_Default_to_Actual` guideline and calculator; full Annex I table in the workbook (any CN/origin, longest-prefix match); BMg by full CN and route; Cellar fallback for EUR-Lex bot challenge; ARENA P.I. reader with NW/GW check and ETD-proxy flag; offers supported; gate checks request ref. + authoriser + date (v1 checked the Ally and justification cells by mistake); destination free text; one Communication file per installation × year; scripts held in the Project.
