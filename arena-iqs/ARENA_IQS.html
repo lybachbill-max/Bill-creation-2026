@@ -2056,6 +2056,28 @@ button.bk-nc.fri-out{border:0;border-left:4px solid var(--bd);font:inherit;color
     </div>
   </div>
   <div class="card fri-files" id="fri-files" hidden></div>
+  <div class="card fri-fnd" id="fri-fnd" hidden></div>
+  <style>
+    #page-fri-val .fri-fnd{margin:-4px 0 14px;padding:10px 14px}
+    #fri-fnd .fnd-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+    #fri-fnd .fnd-tools{display:flex;gap:6px;flex-wrap:wrap}
+    #fri-fnd .fnd-saved{font-size:11px;margin:2px 0 6px;color:var(--t3)}
+    #fri-fnd button.fnd-row{display:flex;align-items:flex-start;gap:8px;width:100%;text-align:left;border:0;border-top:1px solid var(--bd);background:none;padding:9px 0;font:inherit;color:inherit;cursor:pointer}
+    #fri-fnd .fnd-row .tag{flex-shrink:0;margin-top:1px}
+    #fri-fnd .fnd-t{flex:1;min-width:0;font-size:13px;line-height:1.38}
+    #fri-fnd .fnd-meta{display:block;font-size:11.5px;color:var(--t2);margin-bottom:2px}
+    #fri-fnd .fnd-go{color:var(--p);flex-shrink:0;font-size:15px}
+    #fri-fnd .fnd-closed{opacity:.55}
+    #fri-fnd .fnd-form{border:1px solid var(--p);border-radius:10px;padding:10px;margin:6px 0 8px}
+    #fri-fnd .fnd-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+    #fri-fnd .fnd-form label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--t2);margin-bottom:8px}
+    #fri-fnd .fnd-form select,#fri-fnd .fnd-form textarea{width:100%;box-sizing:border-box;font:inherit;font-size:15px;color:inherit}
+    #fri-fnd .fnd-form textarea{border:1px solid var(--bd);border-radius:6px;padding:6px 8px;resize:vertical}
+    #fri-fnd .fnd-form label.fnd-chk{flex-direction:row;align-items:center;gap:8px;font-size:13px;color:inherit;align-self:end;min-height:36px}
+    #fri-fnd .fnd-chk input{width:18px;height:18px}
+    #fri-fnd .fnd-btns{display:flex;gap:8px}
+    @media (max-width:820px){#fri-fnd .fnd-grid{grid-template-columns:1fr}}
+  </style>
   <div class="fri-outs" id="fri-kpis"></div>
 </div>
 
@@ -2138,8 +2160,17 @@ function friBlank(){
 }
 // ── Field binding ──
 function friRenumber(){
-  const seq = {F:0,NC:0,RG:0,OB:0};
-  friCur.findings.forEach(f => { seq[f.type] = (seq[f.type]||0) + 1; f.ref = `${f.type}-${String(seq[f.type]).padStart(2,'0')}`; });
+  // Finding IDs are permanent (30 Nov 2026): an ID once given never changes and is never reused, so a Supplier CAPA already sent
+  // keeps matching the page. New findings take the next free number of their type (high-water mark in v.refSeq). A type change
+  // needs a new prefix: the finding gets the next ID of its new type and keeps the old one in prevRef.
+  const v = friCur; if (!v) return; const seq = v.refSeq = v.refSeq || {};
+  const num = r => { const m = String(r || '').match(/^([A-Z]+)-(\d+)$/); return m ? [m[1], +m[2]] : null; };
+  v.findings.forEach(f => { const n = num(f.ref); if (n) seq[n[0]] = Math.max(seq[n[0]] || 0, n[1]); });
+  const used = new Set();
+  v.findings.forEach(f => { const t = f.type || 'F', n = num(f.ref);
+    if (n && n[0] === t && !used.has(f.ref)) { used.add(f.ref); return; }
+    if (n && n[0] !== t) f.prevRef = f.ref;
+    seq[t] = (seq[t] || 0) + 1; f.ref = `${t}-${String(seq[t]).padStart(2, '0')}`; used.add(f.ref); });
 }
 function friApplyPO(key, silent){
   if (!friCur) return;
@@ -2318,11 +2349,17 @@ function friRenderFiles(){
   const rows = [];
   if (src && src.fileKey) rows.push({ key: src.fileKey, name: src.name, label: 'FRI report' + (src.kind ? ' · ' + src.kind : ''), size: src.size });
   docs.forEach(d => rows.push({ key: d.id, name: d.name, label: FRI_DOC_LABEL[d.type] || d.type, size: d.size }));
-  el.hidden = !rows.length; if (!rows.length) { el.innerHTML = ''; return; }
+  const upS = window.friUpState, busy = !!(upS && upS.busy);
+  el.hidden = !rows.length && !busy; if (!rows.length && !busy) { el.innerHTML = ''; return; }
   const kb = n => !n ? '' : n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
   const ico = n => /\.pdf$|\.ai$/i.test(n) ? '📕' : /\.docx?m?$/i.test(n) ? '📘' : /\.(xlsx?|xlsm|csv)$/i.test(n) ? '📗' : /\.(jpe?g|png|gif|webp|bmp)$/i.test(n) ? '🖼' : '📄';
   window._friFileRows = rows;
-  el.innerHTML = `<div class="fri-note" style="font-weight:600;margin-bottom:4px">Uploaded files · Tệp đã tải (${rows.length})</div>` +
+  const pct = busy ? Math.round(upS.done / Math.max(1, upS.total) * 100) : 100;
+  el.innerHTML = (busy
+    ? `<div class="fri-note" style="font-weight:600;margin-bottom:4px">Uploading · Đang tải ${upS.done} / ${upS.total}${upS.cur ? ' — ' + friX(upS.cur) : ''}</div>
+       <div style="height:6px;border-radius:3px;background:var(--bd);overflow:hidden;margin:2px 0 6px"><span style="display:block;height:100%;width:${pct}%;background:var(--p);transition:width .3s"></span></div>
+       <div class="fri-note" style="margin-bottom:6px">Checks and reports run when all ${upS.total} file(s) are uploaded · Kiểm tra và báo cáo chạy khi đã tải xong tất cả tệp</div>`
+    : `<div class="fri-note" style="font-weight:600;margin-bottom:4px">Uploaded files · Tệp đã tải (${rows.length})${upS && upS.total ? ` · last upload ${upS.ok} / ${upS.total}${upS.failed.length ? ` — ${upS.failed.length} failed` : ' ✓'}` : ''}</div>`) +
     rows.map((r, i) => `<div class="fri-file"><span style="font-size:20px">${ico(r.name)}</span><div class="fri-file-n">${friX(r.name)}<span>${friX(r.label)}${r.size ? ' · ' + kb(r.size) : ''}</span></div><button type="button" class="btn btn-d btn-sm" onclick="friViewFile(${i})">Open</button></div>`).join('');
 }
 function friDocxHtml(xml){
@@ -2494,6 +2531,8 @@ async function friViewFile(i){
   ov = document.createElement('div'); ov.id = 'fri-viewer'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-label', row.name);
   ov.innerHTML = `<div class="fv-bar"><div class="fv-t">${friX(row.name)}</div><button type="button" class="btn btn-d btn-sm" id="fv-save">Save a copy</button><button type="button" class="btn btn-p btn-sm" id="fv-close">Close</button></div><div class="fv-body" id="fv-body"><div class="fv-msg">Opening…</div></div>`;
   document.body.appendChild(ov);
+  // keep Close clear of the floating Print / Install-as-app button (fixed top-right)
+  { const fb = g('iqs-print') || g('iqs-install-app'), bar = ov.querySelector('.fv-bar'); if (fb && bar && fb.offsetWidth) bar.style.paddingRight = (fb.offsetWidth + 28) + 'px'; }
   const close = () => { ov.querySelectorAll('[data-url]').forEach(x => URL.revokeObjectURL(x.dataset.url)); ov.remove(); document.removeEventListener('keydown', esc); };
   const esc = e => { if (e.key === 'Escape') close(); };
   document.addEventListener('keydown', esc); g('fv-close').onclick = close; g('fv-close').focus();
@@ -2519,9 +2558,12 @@ async function friViewFile(i){
     } else if (/^(xlsx|xlsm|xls|csv)$/.test(ext)) {
       const wb = XLSX.read(new Uint8Array(await blob.arrayBuffer()), { type:'array', cellDates:true });
       const show = n => { const h = XLSX.utils.sheet_to_html(wb.Sheets[n], { header:'', footer:'' }); g('fv-sheet').innerHTML = h.replace(/<script[\s\S]*?<\/script>/gi, ''); };
-      body.innerHTML = (wb.SheetNames.length > 1 ? `<select class="fsel" id="fv-tab" style="margin-bottom:8px;max-width:100%">${wb.SheetNames.map(n => `<option>${friX(n)}</option>`).join('')}</select>` : '') + '<div class="fv-sheet" id="fv-sheet"></div>';
-      if (g('fv-tab')) g('fv-tab').onchange = e => show(e.target.value);
-      show(wb.SheetNames[0]);
+      // open the first VISIBLE sheet (P.O. templates keep hidden lookup sheets such as "Parameters" first)
+      const meta = (wb.Workbook && wb.Workbook.Sheets) || [], hid = n => { const m = meta.find(s => s && s.name === n); return !!(m && m.Hidden); };
+      const first = wb.SheetNames.findIndex(n => !hid(n)), i0 = first < 0 ? 0 : first;
+      body.innerHTML = (wb.SheetNames.length > 1 ? `<select class="fsel" id="fv-tab" style="margin-bottom:8px;max-width:100%">${wb.SheetNames.map((n, i) => `<option value="${i}"${i === i0 ? ' selected' : ''}>${friX(n)}${hid(n) ? ' (hidden)' : ''}</option>`).join('')}</select>` : '') + '<div class="fv-sheet" id="fv-sheet"></div>';
+      if (g('fv-tab')) g('fv-tab').onchange = e => show(wb.SheetNames[+e.target.value]);
+      show(wb.SheetNames[i0]);
     } else if ((ext === 'docx' || ext === 'docm') && await fvDocx(blob, body).then(() => true, e => { console.warn('formatted Word view', e); return false; })) {
       // formatted Word view shown
     } else if (ext === 'docx' || ext === 'docm') {
@@ -2538,6 +2580,8 @@ async function friViewFile(i){
 }
 function friRenderKpis(){
   try { friRenderFiles(); } catch(e) {}
+  try { friRenderFindings(); } catch(e) {}
+  try { friAutoSave(); } catch(e) {}
   const el = g('fri-kpis'); if (!el) return;
   const v = friCur, src = v && v.source, isDocx = !!(src && !src.pending && src.fileKey && /^docx?m?$/i.test(src.ext || ''));
   const open = v ? v.findings.filter(f => f.status !== 'Closed').length : 0;
@@ -2546,18 +2590,20 @@ function friRenderKpis(){
   const docs = v ? (v.docs || []) : [], cnt = {}; docs.forEach(d => { cnt[d.type] = (cnt[d.type] || 0) + 1; });
   const who = !v ? 'Import the FRI report, then upload the P.O./P.I., artwork and other documents · Nhập báo cáo FRI, rồi tải P.O./P.I., artwork và tài liệu khác'
     : `${src && !src.pending ? 'Report ' + friX(src.name) + ' · ' : ''}P.O. ${friX(friPosLabel(v))}${docs.length ? ' · ' + Object.entries(cnt).map(([k, c]) => `${c} ${friX(FRI_DOC_LABEL[k] || k)}`).join(' · ') : ' · no documents uploaded yet'}`;
-  const card = (cls, icon, title, vn, sub, ready, fn) => `<button type="button" class="bk-nc ${cls} fri-out${ready ? '' : ' fri-out-off'}" onclick="${fn}()" aria-label="${title}">
+  const upS = window.friUpState, busyUp = !!(upS && upS.busy), upTxt = busyUp ? `Waiting for the upload to finish (${upS.done} / ${upS.total}) · Chờ tải xong tất cả tệp` : '';
+  const card = (cls, icon, title, vn, sub, ready, fn) => `<button type="button" class="bk-nc ${busyUp ? 'nc-soon' : cls} fri-out${ready && !busyUp ? '' : ' fri-out-off'}" onclick="${busyUp ? 'friUpWait' : fn}()" aria-label="${title}">
     <div style="font-size:26px;flex-shrink:0">${icon}</div>
-    <div style="min-width:0;text-align:left"><div class="fri-out-t">${title}</div><div class="fri-out-vn">${vn}</div><div class="bk-nc-sub">${sub}</div></div>
-    <div class="fri-out-go">${ready ? '⬇' : '›'}</div></button>`;
+    <div style="min-width:0;text-align:left"><div class="fri-out-t">${title}</div><div class="fri-out-vn">${vn}</div><div class="bk-nc-sub">${busyUp ? upTxt : sub}</div></div>
+    <div class="fri-out-go">${ready && !busyUp ? '⬇' : busyUp ? '⏳' : '›'}</div></button>`;
   const annSub = !v ? 'Open or import a validation first' : isDocx ? `Original report${src.name ? ' “' + friX(src.name) + '”' : ''}, layout unchanged · ${open} open finding(s) as IQA comments`
     : src && !src.pending ? 'Needs the original Word (.docx) report — import the .docx' : 'Import the FRI report (.docx) first';
-  const capaSub = !v ? 'Open or import a validation first' : groups.length ? `${groups.length} action group(s) to send to ${friX(friShortName(v.sup) || 'the supplier')} · report photos · response table`
-    : 'No supplier action in the findings (no NC-, no supplier responsibility)';
+  const capaSub = !v ? 'Open or import a validation first' : !v.po ? 'P.O. not read from the report — set the P.O. first' : groups.length ? `${groups.length} action group(s) to send to ${friX(friShortName(v.sup) || 'the supplier')} · report photos · response table`
+    : friX(friCapaWhyNone(v, true));
   el.innerHTML = `<div class="fri-out-head"><span>${who}</span>${v ? `<span class="tag ${shipCls}">${friX(ship || 'Not assessed')}</span>` : ''}</div>` +
     card('nc-soon', '📝', 'Annotated FRI report (.docx)', 'Báo cáo FRI có chú thích IQA', annSub, isDocx, 'friExportAnnotated') +
     card('nc-urgent', '✏️', 'Corrected FRI report (.docx)', 'Báo cáo FRI đã hiệu chỉnh + ghi chú', !v ? 'Open or import a validation first' : isDocx ? `Original report, photos kept · corrections in place (old value struck, corrected value in red) + ${open} open finding(s) as notes in the cells (► TO BE COMPLETED / TO BE CONFIRMED / INFO)` : 'Needs the original Word (.docx) report', isDocx, 'friExportCorrected') +
-    card(groups.length ? 'nc-overdue' : 'nc-ok', '📮', 'Supplier CAPA (.docx)', 'Yêu cầu CAPA gửi nhà cung cấp', capaSub, !!groups.length, 'friExportCapa');
+    card(groups.length ? 'nc-overdue' : 'nc-ok', '📮', 'Supplier CAPA (.docx)', 'Yêu cầu CAPA gửi nhà cung cấp', capaSub, !!groups.length, 'friExportCapa') +
+    (() => { const a = v ? friApVerdict(v) : null; return card(!a ? 'nc-soon' : a.verdict === 'FAIL' ? 'nc-overdue' : a.verdict === 'PASS' ? 'nc-ok' : 'nc-soon', '🏷️', 'Artwork & packaging report (.docx)', 'Báo cáo kiểm tra artwork & bao bì', !v ? 'Open or import a validation first' : !v.po ? 'Import the FRI report first' : `${a.verdict} · CP2 Packing / CP3 Artwork & labelling / CP8 Disposal data · ${a.art} approved artwork file(s) · ${a.open} open finding(s) · item GTIN + packing cross-check`, !!(v && v.po), 'friExportArtPack'); })();
 }
 // ── Print (validation assessment summary) ──
 // ── Excel export / import (register + findings + CP matrix; _data sheet carries the full records) ──
@@ -3118,9 +3164,10 @@ function friApplyPre(silent){
   friCur.cps.forEach(r => { const p = pre.cps[r.cp]; if (!p) return;
     if (r.auto || (!r.shows && !r.verdict)) { r.shows = p.shows; r.verdict = p.verdict; r.said = p.said; r.auto = true; } });
   if (pre.cov) Object.keys(pre.cov).forEach(k => { if (!friCur.cov[k] || friCur.covAuto) friCur.cov[k] = pre.cov[k]; }), friCur.covAuto = true;
-  friCur.findings = friCur.findings.filter(f => !(f.auto && f.status !== 'Closed'));
-  const have = new Set(friCur.findings.map(f => f.title));
-  pre.findings.forEach(f => { if (!have.has(f.title)) friCur.findings.push(f); });
+  const oldRef = new Map(friCur.findings.filter(f => f.auto && f.status !== 'Closed' && !f.edited && f.ref).map(f => [f.title, f.ref]));   // same finding again → same ID
+  friCur.findings = friCur.findings.filter(f => !(f.auto && f.status !== 'Closed' && !f.edited));
+  const have = new Set(friCur.findings.flatMap(f => [f.title, f.autoTitle].filter(Boolean)));
+  pre.findings.forEach(f => { if (!have.has(f.title)) { if (oldRef.has(f.title)) f.ref = oldRef.get(f.title); friCur.findings.push(f); } });
   friCur.findings.forEach(f => { if (f.auto) friLinkRefs(friCur, f); });
   friRenumber(); friCur.preAt = new Date().toISOString().slice(0,16).replace('T',' '); friDirty = true;
   friRenderWorkbench();
@@ -3212,12 +3259,23 @@ async function friDocType(f, r){
   if (friGtins(t).length || (r.photos && r.kind === 'PDF')) return 'art';
   return 'other';
 }
+// Upload progress (30 Nov 2026): uploaded / total shown live in "Uploaded files"; the checks and the output cards run only
+// once every file of the batch is uploaded (cards are locked while friUpState.busy).
+window.friUpState = window.friUpState || null;
+function friUpWait(){ const u = window.friUpState || {}; alert(`Upload in progress (${u.done || 0} / ${u.total || 0}) — the outputs are generated once every file is uploaded. · Đang tải tệp — báo cáo sẽ được tạo khi tải xong.`); }
 async function friDocUpload(inp){
-  const files = [...(inp.files || [])]; inp.value = ''; if (!files.length || !friCur) return;
+  const files = [...(inp.files || [])]; inp.value = ''; if (!files.length) return;
+  if (window.friUpState && window.friUpState.busy) { friUpWait(); return; }
+  if (!friCur) return;
   friCur.docs = friCur.docs || [];
-  const msg = g('fri-import-msg'); let n = 0; const got = {};
+  const msg = g('fri-import-msg'); let n = 0; const got = {}, failed = [];
+  const up = window.friUpState = { busy: true, total: files.length, done: 0, ok: 0, cur: '', failed };
+  const show = () => { try { friRenderKpis(); } catch(e) { try { friRenderFiles(); } catch(e2) {} } };
+  try {
   for (const f of files) {
-    if (msg) msg.textContent = `Reading ${f.name}…`;
+    up.cur = f.name;
+    if (msg) msg.textContent = `Uploading ${up.done + 1} / ${up.total}: ${f.name}…`;
+    show();
     try {
       const r = await friReadFileText(f), type = await friDocType(f, r); got[type] = (got[type] || 0) + 1;
       const d = { id: 'FD' + Date.now() + Math.random().toString(36).slice(2, 6), type, name: f.name, size: f.size, kind: r.kind, photos: r.photos, text: (r.text || '').slice(0, 20000), gtins: friGtins(r.text || ''), thumb: await friThumb(f), at: new Date().toISOString().slice(0,16).replace('T',' ') };
@@ -3233,10 +3291,13 @@ async function friDocUpload(inp){
       d.barcodes = [...new Set(d.imgs.flatMap(im => im.codes || []))];
       d.gtins = [...new Set([...d.gtins, ...d.barcodes])];
       d.stored = await friIdbPut(d.id, f);
-      friCur.docs.push(d); n++;
-    } catch(e) { alert(`Could not read ${f.name}: ${e.message}`); }
+      friCur.docs.push(d); n++; up.ok = n;
+    } catch(e) { failed.push(`${f.name} (${e.message})`); }
+    up.done++; show();
   }
-  if (msg) msg.textContent = n ? `${n} document(s) added: ` + Object.entries(got).map(([k, c]) => `${c} ${FRI_DOC_LABEL[k] || k}`).join(' · ') : '';
+  } finally { up.busy = false; up.cur = ''; }
+  if (msg) msg.textContent = `${n} / ${files.length} file(s) uploaded` + (n ? ': ' + Object.entries(got).map(([k, c]) => `${c} ${FRI_DOC_LABEL[k] || k}`).join(' · ') : '') + (failed.length ? ` · ${failed.length} failed` : '');
+  if (failed.length) alert(`${failed.length} of ${files.length} file(s) could not be read:\n` + failed.join('\n'));
   friDirty = true;
   friSyncMasterItems();
   if (friCur.source) friApplyPre(true); else friRenderWorkbench();
@@ -3985,15 +4046,37 @@ async function friExportAnnotated(){
 }
 
 // ── Supplier CAPA ──
+// A finding needs a physical factory action (fri-validation Step 7b) when its action asks the factory to hold, sort, rework,
+// re-label, re-pack, re-print, repair or replace goods / labels / cartons, or to pack ≥80% for re-inspection. Report-recording
+// actions ("Record … with photo", "Correct the report") stay internal. OB- never goes to the supplier.
+const FRI_FACTORY_RX = /\b(hold|sort|re-?work|re-?label|re-?pack|re-?print|re-mark|repair|re-?apply)\b|\breplace the (goods|products?|labels?|cartons?|packaging|stickers?)\b|\b80\s*%\s*packed\b/i;
+function friFactoryAction(f){ return f.type !== 'OB' && FRI_FACTORY_RX.test(String(f.action || '')); }
+// What the supplier is told to do: an RG- or a factory-action finding reaches the supplier only as its physical instruction, never the QS / Ally clarification or waiver
+function friCapaAction(f){
+  if (f.type === 'NC' || /supplier/i.test(f.resp || '')) return f.action;
+  const phys = String(f.action || '').split(/;\s*|,\s*or\s+/).filter(s => FRI_FACTORY_RX.test(s))
+    .map(s => /\b80\s*%\s*packed\b/i.test(s) ? 'Complete packing to at least 80% of the order qty, ready for re-inspection' : s.trim().replace(/[.\s]+$/, ''))
+    .map(s => s.replace(/^./, c => c.toUpperCase()) + '.');
+  return phys.length ? phys.join(' ') : f.type === 'RG' ? 'Do not print or produce the affected item until A.R.E.N.A. confirms the requirement.' : f.action;
+}
 function friCapaGroups(v){
-  const isSup = f => f.status !== 'Closed' && (f.type === 'NC' || /supplier/i.test(f.resp || ''));
+  const isSup = f => f.status !== 'Closed' && f.toSup !== false && (f.toSup === true || f.type === 'NC' || /supplier/i.test(f.resp || '') || friFactoryAction(f));
   const supp = v.findings.filter(isSup);
   const paraKey = f => (f.cp || '') + '|' + (f.anchor || '');
   const groups = [];
   supp.forEach(f => { let gr = groups.find(gx => gx.key === paraKey(f)); if (!gr) groups.push(gr = { key: paraKey(f), items: [] }); gr.items.push(f); });
   // an RG- on the same checkpoint as a supplier NC- travels with it (e.g. NC-01 / RG-02 carton declaration)
-  v.findings.filter(f => f.type === 'RG' && f.status !== 'Closed').forEach(f => { const gr = groups.find(gx => gx.items.some(x => x.type === 'NC' && (x.cp || '') === (f.cp || ''))); if (gr) gr.items.push(f); });
+  v.findings.filter(f => f.type === 'RG' && f.status !== 'Closed' && !supp.includes(f)).forEach(f => { const gr = groups.find(gx => gx.items.some(x => x.type === 'NC' && (x.cp || '') === (f.cp || ''))); if (gr) gr.items.push(f); });
   return groups;
+}
+// Why no Supplier CAPA (fri-validation Step 7b): breakdown of the open findings by class and owner, shown on the card and on tap
+function friCapaWhyNone(v, short){
+  const open = ((v && v.findings) || []).filter(f => f.status !== 'Closed');
+  if (!open.length) return short ? 'No open finding — no supplier action' : 'No open finding in this validation — no Supplier CAPA is needed.';
+  const c = {}; open.forEach(f => { const k = `${f.type || 'F'}-${f.type === 'F' || !f.type ? ' ' + (f.sev || '') : ''} (${f.resp || '—'})`.replace(/\s+\(/, ' ('); c[k] = (c[k] || 0) + 1; });
+  const list = Object.entries(c).map(([k, n]) => `${n} × ${k}`).join(', ');
+  return short ? `No supplier action — ${open.length} open finding(s): ${list}`
+    : `No Supplier CAPA is needed: the ${open.length} open finding(s) are ${list}. None is a product nonconformance (NC-), has supplier responsibility or needs a physical factory action (hold, sort, rework, re-label, re-pack, re-print) (fri-validation Step 7b) — report corrections (F-) are closed by QC / QS in the Corrected FRI report, RG- / OB- by QS.`;
 }
 function friCapaRefLabel(v){
   const pi = (v.docs || []).filter(d => d.type === 'po').map(d => ((d.name + ' ' + (d.text || '')).match(/\b(?:P\.?\s?I\.?|Proforma(?:\s*Invoice)?)\s*(?:No\.?|#|:)?\s*([A-Z0-9][A-Z0-9-]{3,})/i) || [])[1]).find(Boolean);
@@ -4005,10 +4088,11 @@ function friHdrFtr(kind, text){
   const page = kind === 'f' ? `<w:r>${rp}<w:fldChar w:fldCharType="begin"/></w:r><w:r>${rp}<w:instrText>PAGE</w:instrText></w:r><w:r>${rp}<w:fldChar w:fldCharType="separate"/></w:r><w:r>${rp}<w:t>1</w:t></w:r><w:r>${rp}<w:fldChar w:fldCharType="end"/></w:r>` : '';
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:${tag} xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:pPr><w:spacing w:after="0"/>${kind === 'f' ? '<w:jc w:val="right"/>' : ''}</w:pPr><w:r>${rp}<w:t xml:space="preserve">${friX(text)}${kind === 'f' ? '    •    ' : ''}</w:t></w:r>${page}</w:p></w:${tag}>`;
 }
-async function friExportCapa(){
-  if (!friCur || !friCur.po) { alert('Open a validation first.'); return; }
+async function friExportCapa(){ try { await friExportCapaRun(); } catch(e) { console.warn('Supplier CAPA', e); alert('Supplier CAPA could not be built: ' + (e && e.message || e)); } }
+async function friExportCapaRun(){
+  if (!friCur || !friCur.po) { alert(friCur && friCur.source ? 'The P.O. number was not read from the FRI report — set the P.O. of this validation, then export the Supplier CAPA again.' : 'Import the FRI report first.'); return; }
   const v = friCur, fu = friLotRow(friPos(v)[0] || {}) || {}, groups = friCapaGroups(v);
-  if (!groups.length) { alert('No supplier action in the findings (no NC- and no finding with supplier responsibility) — no Supplier CAPA is needed.'); return; }
+  if (!groups.length) { alert(friCapaWhyNone(v)); return; }
   const ally = (v.ally || fu.ally || '').toUpperCase(), supShort = friShortName(v.sup || fu.sup).toUpperCase(), ref = friCapaRefLabel(v);
   const rptDesc = (() => { const l = String((v.source || {}).text || '').split('\n').find(x => /^\s*\d{6,}\s*\|/.test(x)); const c = l ? l.split('|').map(t => t.trim()) : []; return c.find((t, k) => k >= 2 && /[a-z]{3}/i.test(t) && !/^[A-Z0-9.\-\s]+$/.test(t)) || ''; })();
   const shortDesc = d => { d = String(d || '').replace(/\s+/g, ' ').trim(); const name = d.split(/\s(?=(?:colou?r|size|dim(?:ension)?s?|[LMS]\s*:|\d+\s*(?:sets?|pcs)\s*\/))/i)[0].trim(); const col = (d.match(/colou?r\s*:\s*(.+?)(?=\s+(?:[A-Z]{1,2}\s*:|size|dim|\d+\s*(?:sets?|pcs)\s*\/)|$)/i) || [])[1]; return [name, col].filter(Boolean).join(' · ').slice(0, 80); };
@@ -4033,9 +4117,9 @@ async function friExportCapa(){
   const seen = new Set(), spans = [[C1 + C2, 2], [C3, 1], [C3, 1]];
   const sevOf = f => f.type === 'NC' ? (f.sev && f.sev !== '—' ? f.sev + ' nonconformance' : 'Nonconformance') : f.type === 'RG' ? 'Requirement to confirm' : f.type === 'OB' ? 'Observation' : (f.sev && f.sev !== '—' ? f.sev : 'Finding');
   for (let k = 0; k < groups.length; k++) {
-    const gr = groups[k], ids = gr.items.map(f => f.ref).join(' / '), cpN = (String(gr.items[0].cp || '').toUpperCase().match(/CP(\d+)/) || [])[1];
+    const gr = groups[k], ids = gr.items.map(f => f.ref + (f.prevRef ? ` (previously ${f.prevRef})` : '')).join(' / '), cpN = (String(gr.items[0].cp || '').toUpperCase().match(/CP(\d+)/) || [])[1];
     const topic = cpN ? FRI_CPS[+cpN - 1][1] : 'Follow-up', fill = k % 2 ? 'FFFFFF' : BAND;
-    const lines = gr.items.map(f => `${f.ref} · ${sevOf(f)}: ` + [f.title, f.action].filter(Boolean).map(t => String(t).trim()).map((t, n, arr) => n < arr.length - 1 && !/[.!?:;]$/.test(t) ? t + '.' : t).join(' ').replace(/\s+/g, ' ').trim());
+    const lines = gr.items.map(f => `${f.ref}${f.prevRef ? ` (previously ${f.prevRef})` : ''} · ${sevOf(f)}: ` + [f.title, friCapaAction(f)].filter(Boolean).map(t => String(t).trim()).map((t, n, arr) => n < arr.length - 1 && !/[.!?:;]$/.test(t) ? t + '.' : t).join(' ').replace(/\s+/g, ' ').trim());
     const seenEx = new Set(), cut = t => { t = String(t).replace(/\s+/g, ' ').trim(); return t.length > 180 ? t.slice(0, t.lastIndexOf(' ', 178)) + ' …' : t; };
     const evid = gr.items.flatMap(f => (f.refs || []).filter(r => r.kind !== 'photo')).filter(r => { const k = String(r.excerpt || r.label).replace(/\s+/g, ' ').trim(); if (seenEx.has(k)) return false; seenEx.add(k); return true; }).map(r => `${r.kind === 'master' ? 'Master file' : r.label}${r.excerpt ? ': ' + cut(r.excerpt) : ''}`);
     const text = lines.join('\n') + (evid.length ? '\nEvidence: ' + evid.join(' · ') : '')
@@ -4064,6 +4148,215 @@ async function friExportCapa(){
     margins: '<w:pgMar w:top="979" w:right="979" w:bottom="893" w:left="979" w:header="490" w:footer="461" w:gutter="0"/>' });
   friDownload(blob, ['Supplier_CAPA', friFileTag(ally), friFileTag(friShortName(v.sup || fu.sup)), friFileTag(v.po)].filter(Boolean).join('_') + '.docx');
 }
+// ═════════════ FRI — open validation saved on this device + findings editor (30 Nov 2026) ═════════════
+// The open validation (friCur) is written to IndexedDB ("fri:cur") after every change and restored when the page opens again.
+// Uploaded files and pictures were already stored there; now the findings, verdicts and edits survive a reload too.
+let friSavedAt = '', _friSaveT = null;
+function friAutoSave(){
+  if (!friCur) return; clearTimeout(_friSaveT);
+  _friSaveT = setTimeout(async () => { try {
+    const ok = await friIdbPut('fri:cur', JSON.stringify(friCur));
+    if (ok) { friSavedAt = new Date().toTimeString().slice(0, 5); const s = document.querySelector('#fri-fnd .fnd-saved'); if (s) s.textContent = 'Saved on this device · Đã lưu trên thiết bị ' + friSavedAt; }
+  } catch(e) {} }, 500);
+}
+async function friRestore(){
+  try {
+    if (friCur) return; const s = await friIdbGet('fri:cur'); if (!s || friCur) return;
+    friCur = typeof s === 'string' ? JSON.parse(s) : s; friDirty = false; friSavedAt = 'restored ' + new Date().toTimeString().slice(0, 5);
+    friRenderWorkbench();
+    const m = g('fri-import-msg'); if (m) m.textContent = `Validation restored from this device${friCur.po ? ' — P.O. ' + friCur.po : ''}.`;
+  } catch(e) { console.warn('FRI restore', e); }
+}
+if (document.readyState === 'complete') setTimeout(friRestore, 300); else window.addEventListener('load', () => setTimeout(friRestore, 300));
+
+// ── Findings editor: close / reopen, type, severity, checkpoint, owner, action, "send to supplier", add a finding by hand.
+//    An edited automatic finding is kept when the checks re-run (f.edited; its original title in f.autoTitle stops a duplicate).
+//    "Send to supplier" overrides the CAPA rule for that finding (f.toSup true / false); unset = the rule decides.
+let friFndOpen = -1, friFndAll = false;
+const FRI_SEVS = ['Critical', 'Major', 'Minor', 'High', 'Medium', 'Low', '—'];
+const FRI_TYPE_LABEL = { F:'F- report finding', NC:'NC- product nonconformance', RG:'RG- requirement gap', OB:'OB- observation' };
+function friFndSup(f){ try { return friCapaGroups({ findings: [f] }).length > 0; } catch(e) { return false; } }
+function friFndCp(f){ return (String(f.cp || '').toUpperCase().match(/CP\d+/) || ['CP9'])[0]; }
+function friRenderFindings(){
+  const el = g('fri-fnd'); if (!el) return;
+  const v = friCur, all = v ? (v.findings || []) : [];
+  el.hidden = !v || (!all.length && !v.source);
+  if (el.hidden) { el.innerHTML = ''; return; }
+  const open = all.filter(f => f.status !== 'Closed').length;
+  const list = all.map((f, i) => ({ f, i })).filter(x => friFndAll || x.f.status !== 'Closed' || x.i === friFndOpen);
+  const cls = f => f.status === 'Closed' ? 't-gray' : f.type === 'NC' || f.sev === 'Critical' ? 't-r' : f.sev === 'Major' || f.type === 'RG' ? 't-o' : 't-gray';
+  const meta = f => [f.type === 'NC' ? 'NC ' + (f.sev && f.sev !== '—' ? f.sev : '') : f.type === 'RG' || f.type === 'OB' ? f.type : f.sev, f.cp, f.resp].map(x => String(x || '').trim()).filter(x => x && x !== '—').join(' · ')
+    + (friFndSup(f) ? ' · 📮 supplier' : '') + (f.prevRef ? ' · previously ' + f.prevRef : '') + (f.edited ? ' · edited' : f.auto ? ' · auto' : ' · manual') + (f.status === 'Closed' ? ' · Closed' : '');
+  el.innerHTML = `<div class="fnd-head"><div><b>Findings · Phát hiện</b> <span class="fri-note">${open} open / ${all.length}</span></div>
+    <div class="fnd-tools"><button type="button" class="btn btn-d btn-sm" onclick="friFndToggleAll()">${friFndAll ? 'Open only' : 'Show all'}</button><button type="button" class="btn btn-d btn-sm" onclick="friFndAdd()">+ Add finding</button></div></div>
+    <div class="fri-note fnd-saved">${friSavedAt ? 'Saved on this device · Đã lưu trên thiết bị ' + friE(friSavedAt) : ''}</div>`
+    + (list.length ? list.map(({ f, i }) => i === friFndOpen ? friFndForm(f, i)
+      : `<button type="button" class="fnd-row${f.status === 'Closed' ? ' fnd-closed' : ''}" onclick="friFndEdit(${i})"><span class="tag ${cls(f)}">${friE(f.ref || '—')}</span><span class="fnd-t"><span class="fnd-meta">${friE(meta(f))}</span>${friE(f.title || '(no title)')}</span><span class="fnd-go">✎</span></button>`).join('')
+      : `<div class="fri-note" style="padding:8px 0">${all.length ? 'All findings are closed — tap "Show all" to review them.' : 'No finding yet.'}</div>`);
+}
+function friFndForm(f, i){
+  const opt = (arr, cur) => arr.map(x => `<option${x === cur ? ' selected' : ''}>${friE(x)}</option>`).join('');
+  const resp = FRI_RESP.includes(f.resp) || !f.resp ? FRI_RESP : FRI_RESP.concat([f.resp]);
+  return `<div class="fnd-form">
+    <div class="fnd-grid">
+      <label>Type<select id="fe-type" class="fsel">${['F', 'NC', 'RG', 'OB'].map(x => `<option value="${x}"${(f.type || 'F') === x ? ' selected' : ''}>${FRI_TYPE_LABEL[x]}</option>`).join('')}</select></label>
+      <label>Severity<select id="fe-sev" class="fsel">${opt(FRI_SEVS, f.sev || '—')}</select></label>
+      <label>Checkpoint<select id="fe-cp" class="fsel">${FRI_CPS.map(c => `<option value="${c[0]}"${friFndCp(f) === c[0] ? ' selected' : ''}>${c[0]} ${friE(c[1])}</option>`).join('')}</select></label>
+      <label>Owner<select id="fe-resp" class="fsel">${opt(resp, f.resp || 'QC')}</select></label>
+      <label>Status<select id="fe-status" class="fsel">${opt(['Open', 'Closed'], f.status === 'Closed' ? 'Closed' : 'Open')}</select></label>
+      <label class="fnd-chk"><input type="checkbox" id="fe-sup" data-init="${friFndSup(f) ? 1 : 0}"${friFndSup(f) ? ' checked' : ''}> Send to supplier (CAPA)</label>
+    </div>
+    <label>Finding · Phát hiện<textarea id="fe-title" rows="3">${friE(f.title || '')}</textarea></label>
+    <label>Action · Hành động<textarea id="fe-action" rows="2">${friE(f.action || '')}</textarea></label>
+    <div class="fnd-btns"><button type="button" class="btn btn-p btn-sm" onclick="friFndSave(${i})">Save</button><button type="button" class="btn btn-d btn-sm" onclick="friFndEdit(-1)">Cancel</button>${f.auto ? '' : `<button type="button" class="btn btn-d btn-sm" style="margin-left:auto;color:var(--r)" onclick="friFndDel(${i})">Delete</button>`}</div>
+    ${f.auto ? '<div class="fri-note" style="margin-top:6px">Automatic finding: close it instead of deleting — the checks would create it again. Your edits are kept when the checks re-run.</div>' : ''}
+  </div>`;
+}
+function friFndEdit(i){ friFndOpen = i; friRenderFindings(); if (i >= 0) setTimeout(() => { const t = document.querySelector('#fri-fnd .fnd-form'); if (t && t.scrollIntoView) t.scrollIntoView({ block:'nearest', behavior:'smooth' }); }, 30); }
+function friFndToggleAll(){ friFndAll = !friFndAll; friRenderFindings(); }
+function friFndAdd(){
+  if (!friCur) { friCur = friBlank(); friDirty = true; }
+  friCur.findings = friCur.findings || [];
+  friCur.findings.push({ type:'F', sev:'Major', cp:'CP9', resp:'QC', status:'Open', title:'', action:'', auto:false, manual:true, at: new Date().toISOString().slice(0, 10) });
+  friRenumber(); friFndAll = true; friFndOpen = friCur.findings.length - 1; friDirty = true; friRenderWorkbench(); friFndEdit(friFndOpen);
+}
+function friFndSave(i){
+  const f = friCur && friCur.findings[i]; if (!f) return;
+  const val = id => { const e = g(id); return e ? e.value : undefined; };
+  const title = String(val('fe-title') || '').trim();
+  if (!title) { alert('Enter the finding text first.'); return; }
+  if (f.auto && !f.autoTitle) f.autoTitle = f.title;
+  f.type = val('fe-type') || f.type || 'F'; f.sev = val('fe-sev') || f.sev;
+  const cp = val('fe-cp'); if (cp && cp !== friFndCp(f)) f.cp = cp;
+  f.resp = val('fe-resp') || f.resp; f.title = title; f.action = String(val('fe-action') || '').trim();
+  const was = f.status; f.status = val('fe-status') === 'Closed' ? 'Closed' : 'Open';
+  if (f.status === 'Closed' && was !== 'Closed') f.closedAt = new Date().toISOString().slice(0, 10); if (f.status !== 'Closed') delete f.closedAt;
+  const box = g('fe-sup');   // the box overrides the CAPA rule only when it was actually ticked / unticked
+  if (box && (box.checked ? '1' : '0') !== String(box.getAttribute('data-init'))) { delete f.toSup; if (box.checked !== friFndSup(f)) f.toSup = box.checked; }
+  f.edited = true; friFndOpen = -1; friRenumber(); friDirty = true; friRenderWorkbench();
+}
+function friFndDel(i){
+  const f = friCur && friCur.findings[i]; if (!f || f.auto) return;
+  if (!confirm(`Delete ${f.ref || 'this finding'}?`)) return;
+  friCur.findings.splice(i, 1); friFndOpen = -1; friRenumber(); friDirty = true; friRenderWorkbench();
+}
+
+// ── Artwork & packaging report (.docx) — CP2 Packing · CP3 Artwork & labelling · CP8 Disposal data (added 30 Nov 2026) ──
+// Built from the open validation only: uploaded approved artwork / print files, P.O./P.I. × artwork × report item cross-check
+// (friReconcile), the IQA checkpoint verdicts and the open findings on CP2 / CP3 / CP8. Verdict scale PASS / PENDING ACTIONS / FAIL.
+const FRI_AP_CPS = ['CP2', 'CP3', 'CP8'];
+function friApFindings(v){ return ((v && v.findings) || []).filter(f => String(f.cp || '').toUpperCase().split(/[^A-Z0-9]+/).some(c => FRI_AP_CPS.includes(c))); }
+function friApVerdict(v){
+  const open = friApFindings(v).filter(f => f.status !== 'Closed'), art = ((v && v.docs) || []).filter(d => d.type === 'art').length;
+  const nc = open.filter(f => f.type === 'NC').length;
+  const blk = open.filter(f => f.type === 'RG' || (f.type === 'F' && (f.sev === 'Critical' || f.sev === 'Major'))).length;
+  return { verdict: nc ? 'FAIL' : (blk || !art) ? 'PENDING ACTIONS' : 'PASS', open: open.length, nc, blk, notes: open.length - nc - blk, art, ids: open.filter(f => f.type === 'NC' || f.type === 'RG' || (f.type === 'F' && f.sev !== 'Minor')).map(f => f.ref).filter(Boolean) };
+}
+async function friExportArtPack(){
+  if (!friCur || !friCur.po) { alert('Open a validation first (import the FRI report).'); return; }
+  try {
+  const v = friCur, fu = friLotRow(friPos(v)[0] || {}) || {}, ap = friApVerdict(v);
+  const ally = (v.ally || fu.ally || '').toUpperCase(), supShort = friShortName(v.sup || fu.sup).toUpperCase(), ref = friCapaRefLabel(v);
+  let rec = { items: [] }; try { rec = friReconcile(v) || rec; } catch(e) {}
+  const artDocs = (v.docs || []).filter(d => d.type === 'art');
+  const fnd = friApFindings(v).slice().sort((a, b) => (a.status === 'Closed') - (b.status === 'Closed'));
+  const fmt = d => { if (!d) return ''; const t = new Date(String(d).slice(0, 10) + 'T00:00:00'); return isNaN(t) ? String(d) : t.toLocaleDateString('en-GB', { day:'2-digit', month:'short', year:'numeric' }); };
+  const NAVY = '153650', TEAL = '0C6863', BAND = 'F0F5F8', GREY = '5A6B7B', RED = 'C00000', W = 9936, media = []; let imgId = 0;
+  const run = (t, o) => { o = o || {}; return String(t ?? '').split('\n').map((ln, i) => `${i ? '<w:r><w:br/></w:r>' : ''}<w:r><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/>${o.b ? '<w:b/>' : ''}${o.i ? '<w:i/>' : ''}<w:color w:val="${o.color || NAVY}"/><w:sz w:val="${o.sz || 21}"/></w:rPr><w:t xml:space="preserve">${friX(ln)}</w:t></w:r>`).join(''); };
+  const para = (t, o) => `<w:p><w:pPr><w:spacing w:before="${(o && o.before) ?? 0}" w:after="${(o && o.after) ?? 120}" w:line="264" w:lineRule="auto"/></w:pPr>${run(t, o)}</w:p>`;
+  const cp = (t, o) => { o = o || {}; return `<w:p><w:pPr><w:spacing w:before="${o.before ?? 50}" w:after="${o.after ?? 50}" w:line="252" w:lineRule="auto"/>${o.jc ? `<w:jc w:val="${o.jc}"/>` : ''}</w:pPr>${run(t, Object.assign({ sz:18 }, o))}</w:p>`; };
+  const hc = (en, vn) => cp(en, { b:true, color:'FFFFFF', after:0 }) + cp(vn, { color:'DCE6EE', sz:15, before:0 });   // bilingual header cell: English above Vietnamese
+  const h = (en, vn) => `<w:p><w:pPr><w:keepNext/><w:spacing w:before="260" w:after="0"/></w:pPr>${run(en, { b:true, sz:26, color:TEAL })}</w:p><w:p><w:pPr><w:keepNext/><w:spacing w:before="0" w:after="100"/></w:pPr>${run(vn, { sz:19, color:GREY })}</w:p>`;
+  const tc = (w, inner, fill) => `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/><w:shd w:val="clear" w:color="auto" w:fill="${fill || 'FFFFFF'}"/><w:tcMar><w:top w:w="50" w:type="dxa"/><w:left w:w="100" w:type="dxa"/><w:bottom w:w="50" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tcMar><w:vAlign w:val="center"/></w:tcPr>${inner}</w:tc>`;
+  const tbl = (grid, rows, plain) => { const b = plain ? 'w:val="nil"' : 'w:val="single" w:sz="4" w:space="0" w:color="D9E2EA"';
+    return `<w:tbl><w:tblPr><w:tblW w:w="${grid.reduce((a, x) => a + x, 0)}" w:type="dxa"/><w:tblBorders><w:top ${b}/><w:left ${b}/><w:bottom ${b}/><w:right ${b}/><w:insideH ${b}/><w:insideV ${b}/></w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>${grid.map(w => `<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>${rows.join('')}</w:tbl><w:p><w:pPr><w:spacing w:before="0" w:after="60"/></w:pPr></w:p>`; };
+  const head = (grid, cols) => `<w:tr><w:trPr><w:tblHeader/></w:trPr>${cols.map(([en, vn], k) => tc(grid[k], hc(en, vn), NAVY)).join('')}</w:tr>`;
+  const row = (grid, cells, k) => `<w:tr><w:trPr><w:cantSplit/></w:trPr>${cells.map((c, j) => tc(grid[j], c, k % 2 ? 'FFFFFF' : BAND)).join('')}</w:tr>`;
+  const cut = (t, n) => { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, t.lastIndexOf(' ', n - 2) > 0 ? t.lastIndexOf(' ', n - 2) : n) + ' …' : t; };
+  // pictures, three per row, each once
+  const seen = new Set();
+  const grid3 = async list => {
+    const got = [];
+    for (const p of list) { if (got.length >= 9) break; if (!p.key || seen.has(p.key)) continue; const u = await friImgGet(p.key); if (!u) continue; seen.add(p.key); got.push(Object.assign({ u }, p)); }
+    if (!got.length) return '';
+    const G = [3312, 3312, 3312], rows = [];
+    for (let p0 = 0; p0 < got.length; p0 += 3) {
+      const cells = got.slice(p0, p0 + 3).map(p => { imgId++; const rid = 'rIdAp' + imgId; media.push({ rid, name: `ap${imgId}.jpeg`, data: friB64(p.u) });
+        let cx = Math.round(2.05 * 914400), cy = Math.round(cx * (p.h || 3) / (p.w || 4)); const max = Math.round(2.6 * 914400); if (cy > max) { cx = Math.round(cx * max / cy); cy = max; }
+        const dr = friDocxImg(rid, 300 + imgId, p.w, p.h).replace(/cx="\d+" cy="\d+"/g, `cx="${cx}" cy="${cy}"`).replace(/<w:r><w:t xml:space="preserve">  <\/w:t><\/w:r>$/, '');
+        return tc(3312, `<w:p><w:pPr><w:spacing w:before="60" w:after="40"/></w:pPr>${dr}</w:p>` + cp(cut(p.cap, 110), { b:true, sz:16 })); });
+      while (cells.length < 3) cells.push(tc(3312, cp('')));
+      rows.push(`<w:tr><w:trPr><w:cantSplit/></w:trPr>${cells.join('')}</w:tr>`);
+    }
+    return tbl(G, rows, true);
+  };
+  const items = rec.items || [], product = cut(v.pf || (items[0] && items[0].desc) || '', 80).toUpperCase();
+  let b = '';
+  // ── title, identity, verdict ──
+  b += `<w:p><w:pPr><w:spacing w:before="60" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr>${run('Artwork & packaging report', { b:true, sz:52 })}</w:p>`;
+  b += `<w:p><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="8" w:space="4" w:color="4F81BD"/></w:pBdr><w:spacing w:before="0" w:after="160"/></w:pPr>${run('Báo cáo kiểm tra artwork & bao bì', { sz:26, color:GREY })}</w:p>`;
+  b += para([[ally, supShort].filter(Boolean).join(' / '), ref, product].filter(Boolean).join('  •  '), { after:80 });
+  b += para(`FRI report ${(v.source && v.source.name) || '—'} · inspection date ${fmt(v.inspDate) || '—'} · ${artDocs.length} approved artwork / print file(s) uploaded · scope CP2 Packing, CP3 Artwork & labelling, CP8 Disposal data.`, { after:80, sz:19, color:GREY });
+  { const col = ap.verdict === 'FAIL' ? RED : ap.verdict === 'PASS' ? '2E7D32' : 'B45F06', fill = ap.verdict === 'FAIL' ? 'FDECEA' : ap.verdict === 'PASS' ? 'EAF5EA' : 'FFF4E5';
+    const why = [ap.nc ? `${ap.nc} open NC-` : '', ap.blk ? `${ap.blk} open blocking finding(s) (Critical / Major / RG-)` : '', ap.notes ? `${ap.notes} note(s)` : '', !ap.art ? 'no approved artwork uploaded — barcodes and print content cannot be verified' : ''].filter(Boolean).join('; ');
+    b += `<w:p><w:pPr><w:shd w:val="clear" w:color="auto" w:fill="${fill}"/><w:spacing w:before="80" w:after="0"/></w:pPr>${run('Verdict / Kết luận: ' + ap.verdict, { b:true, color: col, sz:24 })}${why ? run(' — ' + why, { color: col, sz:19 }) : ''}</w:p>`;
+    b += `<w:p><w:pPr><w:shd w:val="clear" w:color="auto" w:fill="${fill}"/><w:spacing w:before="0" w:after="160"/></w:pPr>${run('Shipment status of the FRI validation: ' + (friCompute(v).ship || '—'), { color: col, sz:18 })}</w:p>`; }
+  // ── 1. checkpoint summary ──
+  b += h('1. Checkpoint summary', 'Tóm tắt điểm kiểm tra');
+  { const G = [1100, 3500, 1500, 3836], rows = [head(G, [['CP', 'Điểm KT'], ['Requirement', 'Yêu cầu'], ['IQA verdict', 'Kết luận IQA'], ['Report shows · open findings', 'Báo cáo ghi nhận · phát hiện mở']])];
+    FRI_AP_CPS.forEach((c, k) => { const def = FRI_CPS.find(x => x[0] === c) || [c, '', ''], r = (v.cps || []).find(x => x.cp === c) || {};
+      const op = fnd.filter(f => f.status !== 'Closed' && String(f.cp || '').toUpperCase().split(/[^A-Z0-9]+/).includes(c));
+      const vd = r.verdict || 'Not assessed', bad = /Not Compliant|Cannot Confirm/.test(vd);
+      rows.push(row(G, [cp(c, { b:true }) + cp(def[1], { sz:16, color:GREY }), cp(def[2]), cp(vd, { b:true, color: bad ? RED : NAVY }), cp(cut(r.shows, 260) || '—') + cp(op.length ? `Open: ${op.map(f => f.ref).filter(Boolean).join(', ') || op.length}` : 'No open finding', { sz:16, color: op.length ? RED : GREY })], k)); });
+    b += tbl(G, rows); }
+  // ── 2. item cross-check ──
+  b += h('2. Item cross-check — P.O./P.I. × artwork × FRI report', 'Đối chiếu mã hàng — P.O./P.I. × artwork × báo cáo FRI');
+  if (items.length) {
+    const G = [1300, 2500, 1750, 1300, 1550, 1536], rows = [head(G, [['Item', 'Mã hàng'], ['Description', 'Mô tả'], ['EAN / ITF (order)', 'EAN / ITF (đơn hàng)'], ['GTIN on artwork', 'GTIN trên artwork'], ['Packing P.O./P.I.', 'Quy cách P.O./P.I.'], ['Packing on artwork', 'Quy cách trên artwork']])];
+    const ea = it => it.eanArt === true ? ['Found', NAVY] : it.eanArt === false ? ['NOT FOUND', RED] : it.eanArt === 'unreadable' ? ['Not readable', 'B45F06'] : it.eanArt === 'badmaster' ? ['Invalid EAN in master', RED] : [artDocs.length ? '—' : 'No artwork', GREY];
+    items.slice(0, 60).forEach((it, k) => { const [t, c] = ea(it);
+      rows.push(row(G, [cp(it.code || '—', { b:true }) + (it.inRep === false ? cp('not in FRI report', { sz:15, color:RED }) : ''), cp(cut(it.desc, 90) || '—'), cp([it.ean, it.itf].filter(Boolean).join('\n') || '—'), cp(t, { b:true, color:c }), cp(it.pack || '—'), cp(it.artPack || '—')], k)); });
+    b += tbl(G, rows);
+    if (items.length > 60) b += para(`${items.length - 60} more item(s) not listed — see the FRI validation.`, { sz:17, color:GREY });
+  } else b += para('No item lines available (no P.O./P.I. uploaded and no master-file lines for this P.O.). / Không có dòng hàng để đối chiếu.', { sz:19, color:GREY });
+  // ── 3. approved artwork / print files ──
+  b += h('3. Approved artwork / print files', 'Artwork / file in đã duyệt');
+  if (artDocs.length) {
+    const G = [3300, 900, 2700, 1900, 1136], rows = [head(G, [['File', 'Tệp'], ['Type', 'Loại'], ['Barcodes read', 'Mã vạch đọc được'], ['Packing read', 'Quy cách đọc được'], ['Uploaded', 'Ngày tải']])];
+    artDocs.forEach((d, k) => { const gt = [...new Set([...(d.gtins || []), ...(d.barcodes || [])])];
+      rows.push(row(G, [cp(d.name, { b:true }), cp(d.kind || '—'), cp(gt.length ? gt.slice(0, 6).join(', ') + (gt.length > 6 ? ' …' : '') : 'none read', { color: gt.length ? NAVY : 'B45F06' }), cp((typeof friPackLabel === 'function' && friPackLabel(d.pack)) || '—'), cp(String(d.at || '').slice(0, 10) || '—')], k)); });
+    b += tbl(G, rows);
+    b += await grid3(artDocs.map(d => ((d.imgs || [])[0] ? Object.assign({}, d.imgs[0], { cap: d.name }) : null)).filter(Boolean));
+  } else b += para('No approved artwork / print file uploaded — upload the released print files and export again. / Chưa tải artwork / file in đã duyệt — tải lên rồi xuất lại.', { sz:19, color:RED });
+  // ── 4. findings ──
+  b += h('4. Findings on packing, artwork and disposal data', 'Các phát hiện về đóng gói, artwork và dữ liệu thải bỏ');
+  if (fnd.length) {
+    const G = [950, 1450, 650, 5086, 1800], rows = [head(G, [['Ref', 'Mã'], ['Type · severity', 'Loại · mức độ'], ['CP', 'Điểm KT'], ['Finding · action', 'Phát hiện · hành động'], ['Owner · status', 'Phụ trách · trạng thái']])];
+    const sevOf = f => f.type === 'NC' ? 'NC- ' + (f.sev && f.sev !== '—' ? f.sev : '') : f.type === 'RG' ? 'RG- requirement gap' : f.type === 'OB' ? 'Observation' : 'F- ' + (f.sev && f.sev !== '—' ? f.sev : '');
+    fnd.forEach((f, k) => { const closed = f.status === 'Closed', hot = !closed && (f.type === 'NC' || f.sev === 'Critical');
+      rows.push(row(G, [cp(f.ref || '—', { b:true }) + (f.prevRef ? cp('previously ' + f.prevRef, { sz:15, color:GREY }) : ''), cp(sevOf(f).trim(), { b:hot, color: hot ? RED : NAVY }), cp(String(f.cp || '—')), cp(cut(f.title, 400)) + (f.action ? cp('Action: ' + cut(f.action, 260), { sz:16, color:GREY }) : ''), cp(f.resp || '—') + cp(f.status || 'Open', { sz:16, color: closed ? '2E7D32' : RED })], k)); });
+    b += tbl(G, rows);
+    b += await grid3(fnd.filter(f => f.status !== 'Closed').flatMap(f => (f.refs || []).filter(r => r.kind === 'photo').map(r => ({ key: r.key, w: r.w, h: r.h, cap: `${f.ref || ''} · ${String(r.label || '').replace(/^Report photo [^—]*—\s*/, '')}` }))));
+  } else b += para('No finding on CP2 / CP3 / CP8. / Không có phát hiện ở CP2 / CP3 / CP8.', { sz:19, color:GREY });
+  // ── 5. IQA recommendation and QS disposition ──
+  b += h('5. IQA recommendation and QS disposition', 'Đề xuất của IQA và quyết định của QS');
+  const recTxt = ap.verdict === 'FAIL' ? `Hold: product nonconformance on artwork / packaging (${ap.ids.join(', ') || 'see section 4'}). Supplier CAPA and re-label / re-pack before release review.`
+    : ap.verdict === 'PENDING ACTIONS' ? `Close ${ap.ids.length ? ap.ids.join(', ') : 'the open items'}${!ap.art ? ' and upload the released artwork' : ''} before release review.`
+    : 'Artwork and packaging conform to the uploaded released files on the evidence in the FRI report.';
+  { const G = [3200, 6736];
+    b += tbl(G, [head(G, [['Field', 'Mục'], ['Entry', 'Nội dung']]),
+      row(G, [cp('IQA recommendation') + cp('Đề xuất IQA', { sz:15, color:GREY }), cp(recTxt + ' QS owns the disposition.')], 0),
+      row(G, [cp('QS disposition (accept / re-print / re-label / re-pack / hold)') + cp('Quyết định QS (chấp nhận / in lại / dán nhãn lại / đóng gói lại / giữ hàng)', { sz:15, color:GREY }), cp('')], 1),
+      row(G, [cp('Name, signature, date') + cp('Họ tên, chữ ký, ngày', { sz:15, color:GREY }), cp('')], 2)]); }
+  const rev = +v.rev || 0, today = fmt(new Date().toISOString().slice(0, 10));
+  const blob = friDocx(b, false, media, { header: `A.R.E.N.A.  /  QUALITY ASSURANCE     •     ARTWORK & PACKAGING REPORT • REV ${rev}`, footer: [ally, ref, today].filter(Boolean).join('    •    '),
+    margins: '<w:pgMar w:top="979" w:right="979" w:bottom="893" w:left="979" w:header="490" w:footer="461" w:gutter="0"/>' });
+  const name = ['FRI_Artwork_Packaging', friFileTag(ally), friFileTag(friShortName(v.sup || fu.sup)), friFileTag(v.po)].filter(Boolean).join('_') + '.docx';
+  friDownload(blob, name);
+  const m = g('fri-import-msg'); if (m) m.textContent = `Artwork & packaging report: ${ap.verdict} · ${fnd.length} finding(s) · ${artDocs.length} artwork file(s) — ${name}`;
+  } catch(e) { alert('Artwork & packaging report could not be built: ' + e.message); }
+}
+
 
 </script>
 <!-- pdf.js 3.11.174 (Mozilla, Apache-2.0) — embedded, loaded only when a PDF report is imported -->

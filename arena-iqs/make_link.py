@@ -8,7 +8,8 @@ Changes against the phone file, nothing else:
   * Word-HTML .doc exports are converted to real .docx (link_docx.js; the link refuses .doc);
   * alert / confirm become in-page messages (the link blocks pop-up dialogs);
     a confirm asks you to tap the same button again within 6 seconds;
-  * browser storage falls back to memory if the browser refuses it (private window).
+  * browser storage falls back to memory if the browser refuses it (private window);
+  * Install as app / Print button for the claude.ai desktop app; real binary .doc files are kept unconverted.
 Run after make_mobile.py:
     python3 arena-iqs/make_link.py [output.html]
 """
@@ -21,6 +22,68 @@ GZ_IDS = ['fri-pdfjs-src', 'fri-pdfjs-worker', 'ob-src']
 
 HEAD = r"""<title>ARENA IQS Mobile</title>
 <meta name="theme-color" content="#001529">
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": []}</script>
+<script id="iqs-desktop-install">
+(function(){
+  function icon(){
+    var c = document.createElement('canvas'); c.width = c.height = 256; var g = c.getContext('2d');
+    g.fillStyle = '#001529'; g.beginPath(); if (g.roundRect) g.roundRect(0, 0, 256, 256, 56); else g.rect(0, 0, 256, 256); g.fill();
+    g.fillStyle = '#DC5733'; g.fillRect(40, 186, 176, 14);
+    g.fillStyle = '#ffffff'; g.font = 'bold 84px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('IQS', 128, 118);
+    return c.toDataURL('image/png');
+  }
+  var tries = 0;
+  function start(){
+    if (!window.claude || typeof window.claude.use !== 'function') { if (++tries < 20) setTimeout(start, 500); return; }
+    window.claude.use('desktop').then(function(d){
+      if (!d) return;
+      if (d.window) { // running as the installed app
+        if (d.app && d.app.dock) d.app.dock.setIcon(icon()).catch(function(){});
+        var doPrint = function(){
+          return d.window.print().catch(function(e){
+            var m = String(e && e.message || e);
+            if (window.iqsToast) window.iqsToast(/EBUSY|ENOTSUP/.test(m) ? 'Click inside the IQS window, then press Print again.' : 'Printing failed: ' + m, 'warn');
+          });
+        };
+        window.print = function(){ doPrint(); }; // the page's own Print buttons now open the system print dialog
+        var p = document.createElement('button'); p.type = 'button'; p.id = 'iqs-print';
+        p.textContent = 'Print'; p.setAttribute('aria-label', 'Print this page');
+        p.style.cssText = 'position:fixed;top:calc(10px + env(safe-area-inset-top,0px));right:max(12px,env(safe-area-inset-right,0px));z-index:99998;min-height:40px;padding:0 14px;border:0;border-radius:8px;background:#001529;color:#fff;font:600 14px system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.25)';
+        p.onclick = doPrint;
+        var mq = window.matchMedia && window.matchMedia('print');
+        var hide = function(){ p.style.visibility = 'hidden'; }, show = function(){ p.style.visibility = ''; };
+        window.addEventListener('beforeprint', hide); window.addEventListener('afterprint', show);
+        (document.body || document.documentElement).appendChild(p);
+        document.addEventListener('keydown', function(ev){
+          if ((ev.ctrlKey || ev.metaKey) && !ev.shiftKey && !ev.altKey && (ev.key === 'p' || ev.key === 'P')) { ev.preventDefault(); doPrint(); }
+        }, true);
+        if (d.Menu) d.Menu.setApplicationMenu([
+          { label: 'File', submenu: [{ label: 'Print…', accelerator: 'CmdOrCtrl+P', click: function(){ doPrint(); } }] },
+          { role: 'editMenu' }
+        ]).catch(function(){});
+        return;
+      }
+      if (!d.install) return;
+      d.install.state().then(function(st){
+        if (st !== 'available') return;
+        var b = document.createElement('button'); b.type = 'button'; b.id = 'iqs-install-app';
+        b.textContent = 'Install as app';
+        b.setAttribute('aria-label', 'Install ARENA IQS as a desktop app');
+        b.style.cssText = 'position:fixed;top:calc(10px + env(safe-area-inset-top,0px));right:max(12px,env(safe-area-inset-right,0px));z-index:99998;min-height:40px;padding:0 14px;border:0;border-radius:8px;background:#DC5733;color:#fff;font:600 14px system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.25)';
+        b.onclick = function(){
+          d.install.request().then(function(r){
+            if (r === 'installed') b.remove();
+            else if (r === 'failed' && window.iqsToast) window.iqsToast('Install did not complete. Try again from the artifact menu: Install as app.', 'warn');
+          }).catch(function(){});
+        };
+        (document.body || document.documentElement).appendChild(b);
+      }).catch(function(){});
+    }).catch(function(){});
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+})();
+</script>
 <script id="iqs-link-shim">
 (function(){
   // storage: fall back to memory when the browser refuses it
@@ -51,7 +114,7 @@ HEAD = r"""<title>ARENA IQS Mobile</title>
   window.prompt = function(){ toast('This step needs a text box that the link cannot show. Use the file version of the IQS for it.', 'warn'); return null; };
   window.print = function(){ toast('Printing is not available from the link. Use the exported file instead.', 'warn'); };
   // downloads: hand generated files to the link's save prompt
-  var OK = /\.(gif|png|jpe?g|webp|mp4|webm|txt|json|md|docx|pptx|epub|csv|ttf|html|svg|pdf|xlsx|zip)$/i;
+  var OK = /\.(gif|png|jpe?g|webp|mp4|webm|txt|json|md|docx|pptx|epub|csv|ttf|html|svg|pdf|xlsx|xlsm|xls|docm|zip)$/i;
   // generated files: keep each blob reachable even after the page releases its URL right after the click
   var blobs = new Map(), mk0 = URL.createObjectURL, rv0 = URL.revokeObjectURL;
   URL.createObjectURL = function(o){ var u = mk0.call(URL, o); if (o instanceof Blob) blobs.set(u, o); return u; };
@@ -62,8 +125,13 @@ HEAD = r"""<title>ARENA IQS Mobile</title>
     (known ? Promise.resolve(known) : fetch(href).then(function(r){ return r.blob(); })).then(function(blob){
       // Word-HTML .doc exports: the link refuses .doc, so convert them to a real .docx
       if (/\.doc$/i.test(name) && window.iqsHtmlToDocx) {
-        toast('Preparing ' + name.replace(/\.doc$/i, '.docx') + '…');
-        return blob.text().then(window.iqsHtmlToDocx).then(function(dx){ return { blob: dx, name: name.replace(/\.doc$/i, '.docx') }; });
+        return blob.slice(0, 4).arrayBuffer().then(function(h){
+          var b = new Uint8Array(h);
+          // a real (binary, OLE) Word .doc from a supplier: keep the original bytes, never convert
+          if (b[0] === 0xD0 && b[1] === 0xCF && b[2] === 0x11 && b[3] === 0xE0) return { blob: blob, name: name };
+          toast('Preparing ' + name.replace(/\.doc$/i, '.docx') + '…');
+          return blob.text().then(window.iqsHtmlToDocx).then(function(dx){ return { blob: dx, name: name.replace(/\.doc$/i, '.docx') }; });
+        });
       }
       return { blob: blob, name: name };
     }).then(function(f){
