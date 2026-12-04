@@ -2038,6 +2038,9 @@ button.bk-nc.fri-out{border:0;border-left:4px solid var(--bd);font:inherit;color
 #fri-viewer .fv-sheet table{border-collapse:collapse;font-size:12px}
 #fri-viewer .fv-sheet td{border:1px solid #DDD;padding:3px 6px;white-space:nowrap;vertical-align:top}
 #fri-viewer .fv-msg{color:#fff;text-align:center;padding:30px 12px}
+#fri-viewer #fv-docx .docx-wrapper{background:transparent;padding:0 0 16px}
+#fri-viewer #fv-docx section.docx{margin:0 auto 14px;box-shadow:0 2px 10px rgba(0,0,0,.35)}
+#fri-viewer #fv-xl{overflow:visible}
 @media (max-width:900px){#page-fri-val .fri-grid{grid-template-columns:1fr 1fr}}
 </style>
 <div id="page-fri-val" class="page">
@@ -2337,6 +2340,138 @@ function friDocxHtml(xml){
   (body.slice(last).match(/<w:p[ >][\s\S]*?<\/w:p>/g) || []).forEach(p => out.push(para(p)));
   return out.join('') || '<p>(no text)</p>';
 }
+// Formatted viewer (phone link / Claude app, where the original cannot be opened in its own app): Word pages with their
+// fonts, colours, tables, photos, header and footer (docx-preview); Excel with fills, fonts, borders, merged cells, column
+// widths, row heights and pictures (ExcelJS). Libraries load on demand, pinned; the plain view stays as the fallback.
+const IQS_CDN = { jszip: 'https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js', docx: 'https://cdn.jsdelivr.net/npm/docx-preview@0.3.5/dist/docx-preview.min.js', excel: 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js' };
+const _iqsLibs = {};
+function iqsLib(url, ready){
+  if (ready()) return Promise.resolve();
+  return _iqsLibs[url] = _iqsLibs[url] || new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = url; sc.async = true;
+    sc.onload = () => ready() ? ok() : no(new Error('library did not load'));
+    sc.onerror = () => { delete _iqsLibs[url]; sc.remove(); no(new Error('formatting library unavailable (offline?)')); };
+    document.head.appendChild(sc); });
+}
+// fit-to-width with a 100 % toggle in the viewer bar
+function fvZoom(body, el, natW){
+  const bar = document.querySelector('#fri-viewer .fv-bar'); let fit = true;
+  const apply = () => { const s = fit ? Math.min(1, (body.clientWidth - 16) / Math.max(natW, 1)) : 1; el.style.zoom = s; if (btn) btn.textContent = fit ? '100%' : 'Fit'; };
+  let btn = g('fv-zoom'); if (!btn && bar) { btn = document.createElement('button'); btn.type = 'button'; btn.id = 'fv-zoom'; btn.className = 'btn btn-d btn-sm'; bar.insertBefore(btn, g('fv-save')); }
+  if (btn) btn.onclick = () => { fit = !fit; apply(); };
+  apply();
+}
+async function fvDocx(blob, body){
+  await iqsLib(IQS_CDN.jszip, () => window.JSZip); await iqsLib(IQS_CDN.docx, () => window.docx && window.docx.renderAsync);
+  body.innerHTML = '<div id="fv-docx"></div>'; const host = g('fv-docx');
+  await window.docx.renderAsync(blob, host, null, { inWrapper: true, breakPages: true, ignoreLastRenderedPageBreak: true, renderHeaders: true, renderFooters: true, renderFootnotes: true, renderEndnotes: true, useBase64URL: true, experimental: true });
+  const page = host.querySelector('section.docx'); fvZoom(body, host, page ? page.offsetWidth + 60 : host.scrollWidth);
+}
+const FV_THEME = ['FFFFFF', '000000', 'E7E6E6', '44546A', '4472C4', 'ED7D31', 'A5A5A5', 'FFC000', '5B9BD5', '70AD47'];
+function fvColor(c){
+  if (!c) return null;
+  if (c.argb) { const a = String(c.argb); return a.length === 8 && a.slice(0, 2) === '00' && a !== '00000000' ? '#' + a.slice(2) : '#' + a.slice(-6); }
+  if (c.theme !== undefined && FV_THEME[c.theme]) { let h = FV_THEME[c.theme]; const t = c.tint || 0;
+    if (t) h = h.match(/../g).map(x => { let v = parseInt(x, 16); v = t > 0 ? v + (255 - v) * t : v * (1 + t); return Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0'); }).join('');
+    return '#' + h; }
+  return null;
+}
+function fvSheetHtml(wb, ws){
+  const maxR = Math.min(ws.rowCount || 0, 2000), maxC = Math.min(ws.columnCount || 0, 80);
+  const colW = c => { const col = ws.getColumn(c); return col.hidden ? 0 : Math.round((col.width || 8.43) * 7 + 5); };
+  const rowH = r => { const row = ws.getRow(r); return row.hidden ? 0 : Math.round((row.height || 15) * 4 / 3); };
+  const span = {}, covered = new Set();
+  (ws.model.merges || []).forEach(rg => { const [a, b] = rg.split(':'); const ca = ws.getCell(a), cb = ws.getCell(b || a);
+    span[ca.row + ',' + ca.col] = { rs: cb.row - ca.row + 1, cs: cb.col - ca.col + 1 };
+    for (let r = ca.row; r <= cb.row; r++) for (let c = ca.col; c <= cb.col; c++) if (r !== ca.row || c !== ca.col) covered.add(r + ',' + c); });
+  const cw = [], rh = []; let W = 0; for (let c = 1; c <= maxC; c++) { cw[c] = colW(c); W += cw[c]; } for (let r = 1; r <= maxR; r++) rh[r] = rowH(r);
+  const bd = b => { if (!b || !b.style) return ''; const w = /medium/.test(b.style) ? 2 : /thick/.test(b.style) ? 3 : 1, st = /dash|dot/.test(b.style) ? 'dashed' : /double/.test(b.style) ? 'double' : 'solid'; return `${w}px ${st} ${fvColor(b.color) || '#000'}`; };
+  let h = `<table style="border-collapse:collapse;table-layout:fixed;width:${W}px;font-family:Calibri,Arial,sans-serif;font-size:11pt;background:#fff"><colgroup>${cw.slice(1).map(w => `<col style="width:${w}px">`).join('')}</colgroup>`;
+  for (let r = 1; r <= maxR; r++) {
+    const row = ws.getRow(r); h += `<tr style="height:${rh[r]}px${rh[r] ? '' : ';display:none'}">`;
+    for (let c = 1; c <= maxC; c++) {
+      const k = r + ',' + c; if (covered.has(k)) continue;
+      const cell = row.getCell(c), st = cell.style || {}, f = st.font || {}, al = st.alignment || {}, fl = st.fill, bo = st.border || {}, sp = span[k];
+      const css = [];
+      if (f.bold) css.push('font-weight:700'); if (f.italic) css.push('font-style:italic'); if (f.underline) css.push('text-decoration:underline'); if (f.strike) css.push('text-decoration:line-through');
+      if (f.size) css.push(`font-size:${f.size}pt`); if (f.name) css.push(`font-family:'${String(f.name).replace(/'/g, '')}',Calibri,Arial,sans-serif`);
+      const fc = fvColor(f.color); if (fc) css.push('color:' + fc);
+      if (fl && fl.type === 'pattern' && fl.pattern && fl.pattern !== 'none') { const bg = fvColor(fl.fgColor) || fvColor(fl.bgColor); if (bg) css.push('background:' + bg); }
+      if (al.horizontal) css.push('text-align:' + ({ centerContinuous: 'center', distributed: 'justify', fill: 'left' }[al.horizontal] || al.horizontal));
+      else if (typeof cell.value === 'number' || cell.value instanceof Date) css.push('text-align:right');
+      css.push('vertical-align:' + ({ top: 'top', middle: 'middle', center: 'middle', bottom: 'bottom' }[al.vertical] || 'bottom'));
+      css.push(al.wrapText ? 'white-space:pre-wrap;word-break:break-word' : 'white-space:nowrap;overflow:hidden');
+      ['top', 'right', 'bottom', 'left'].forEach(sd => { const v = bd(bo[sd]); if (v) css.push(`border-${sd}:${v}`); });
+      css.push('padding:1px 3px');
+      let txt = ''; try { txt = cell.text; } catch (e) { txt = String(cell.value ?? ''); }
+      h += `<td${sp && sp.rs > 1 ? ` rowspan="${sp.rs}"` : ''}${sp && sp.cs > 1 ? ` colspan="${sp.cs}"` : ''} style="${css.join(';')}">${friX(txt)}</td>`;
+    }
+    h += '</tr>';
+  }
+  h += '</table>';
+  // pictures, placed at their cell anchors
+  const xAt = (c, off) => { let x = 0; for (let i = 1; i <= c; i++) x += i <= maxC ? (cw[i] || 0) : colW(i); return x + (off || 0) / 9525; };
+  const yAt = (r, off) => { let y = 0; for (let i = 1; i <= r; i++) y += i <= maxR ? (rh[i] || 0) : rowH(i); return y + (off || 0) / 9525; };
+  let pics = '';
+  ((wb._fvPics || {})[ws.name] || []).forEach(p => {
+    const L = xAt(p.tl.col, p.tl.colOff), T = yAt(p.tl.row, p.tl.rowOff);
+    const Wd = p.br ? xAt(p.br.col, p.br.colOff) - L : (p.size ? p.size.w : 100), Ht = p.br ? yAt(p.br.row, p.br.rowOff) - T : (p.size ? p.size.h : 100);
+    pics += `<img alt="" src="data:image/${p.ext};base64,${p.b64}" style="position:absolute;left:${L}px;top:${T}px;width:${Math.max(4, Wd)}px;height:${Math.max(4, Ht)}px">`;
+  });
+  // anchors beyond the last used row / column still need room
+  const picBottom = ((wb._fvPics || {})[ws.name] || []).reduce((m, p) => Math.max(m, p.br ? yAt(p.br.row, p.br.rowOff) : yAt(p.tl.row, p.tl.rowOff) + (p.size ? p.size.h : 100)), 0);
+  const more = (ws.rowCount || 0) > maxR || (ws.columnCount || 0) > maxC ? `<div class="fv-msg">Showing the first ${maxR} rows × ${maxC} columns — use Save a copy for the full sheet.</div>` : '';
+  return { html: `<div style="position:relative;display:inline-block;background:#fff;min-height:${Math.ceil(picBottom)}px">${h}${pics}</div>${more}`, width: W };
+}
+async function fvXlsx(blob, body){
+  await iqsLib(IQS_CDN.excel, () => window.ExcelJS);
+  const load = async buf => { const w = new window.ExcelJS.Workbook(); await w.xlsx.load(buf); return w; };
+  await iqsLib(IQS_CDN.jszip, () => window.JSZip);
+  const buf0 = await blob.arrayBuffer(), z = await window.JSZip.loadAsync(buf0);
+  // pictures read straight from the package (any writer: with or without the xdr: prefix, absolute or relative paths)
+  const txt = async n => z.file(n) ? await z.file(n).async('string') : '';
+  const norm = (dir, t) => { if (t.startsWith('/')) return t.slice(1); const p = (dir + '/' + t).split('/'), o = []; p.forEach(x => { if (x === '..') o.pop(); else if (x && x !== '.') o.push(x); }); return o.join('/'); };
+  const relMap = async relPath => { const x = await txt(relPath), m = {}; for (const r of x.matchAll(/<Relationship\b[^>]*>/g)) { const id = (r[0].match(/\bId="([^"]+)"/) || [])[1], tg = (r[0].match(/\bTarget="([^"]+)"/) || [])[1]; if (id && tg) m[id] = tg; } return m; };
+  const pics = {};
+  try {
+    const wbx = await txt('xl/workbook.xml'), wbr = await relMap('xl/_rels/workbook.xml.rels');
+    for (const sh of wbx.matchAll(/<sheet\b[^>]*>/g)) {
+      const name = ((sh[0].match(/\bname="([^"]*)"/) || [])[1] || '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'");
+      const rid = (sh[0].match(/\br:id="([^"]+)"/) || [])[1]; if (!rid || !wbr[rid]) continue;
+      const sp = norm('xl', wbr[rid]), sx = await txt(sp), sdir = sp.replace(/\/[^/]+$/, '');
+      const did = (sx.match(/<drawing\b[^>]*\br:id="([^"]+)"/) || [])[1]; if (!did) continue;
+      const srel = await relMap(sdir + '/_rels/' + sp.split('/').pop() + '.rels'); if (!srel[did]) continue;
+      const dp = norm(sdir, srel[did]), dx = await txt(dp), ddir = dp.replace(/\/[^/]+$/, ''), drel = await relMap(ddir + '/_rels/' + dp.split('/').pop() + '.rels');
+      const P = '(?:xdr:)?', num = (blk, tag) => +((blk.match(new RegExp(`<${P}${tag}>(-?\\d+)</${P}${tag}>`)) || [])[1] || 0);
+      for (const a of dx.matchAll(new RegExp(`<(${P}(?:twoCellAnchor|oneCellAnchor|absoluteAnchor))\\b[\\s\\S]*?</\\1>`, 'g'))) {
+        const blk = a[0], emb = (blk.match(/r:embed="([^"]+)"/) || [])[1]; if (!emb || !drel[emb]) continue;
+        const fr = (blk.match(new RegExp(`<${P}from>[\\s\\S]*?</${P}from>`)) || [''])[0], to = (blk.match(new RegExp(`<${P}to>[\\s\\S]*?</${P}to>`)) || [''])[0];
+        const ext = blk.match(new RegExp(`<${P}ext\\s+cx="(\\d+)"\\s+cy="(\\d+)"`)) || blk.match(/<a:ext\s+cx="(\d+)"\s+cy="(\d+)"/);
+        const mp = norm(ddir, drel[emb]), f = z.file(mp); if (!f) continue;
+        const ex = (mp.split('.').pop() || 'png').toLowerCase().replace('jpg', 'jpeg'); if (!/^(png|jpeg|gif|bmp|webp)$/.test(ex)) continue;
+        (pics[name] = pics[name] || []).push({ ext: ex, b64: await f.async('base64'),
+          tl: fr ? { col: num(fr, 'col'), colOff: num(fr, 'colOff'), row: num(fr, 'row'), rowOff: num(fr, 'rowOff') } : { col: 0, colOff: 0, row: 0, rowOff: 0 },
+          br: to ? { col: num(to, 'col'), colOff: num(to, 'colOff'), row: num(to, 'row'), rowOff: num(to, 'rowOff') } : null,
+          size: ext ? { w: +ext[1] / 9525, h: +ext[2] / 9525 } : null });
+      }
+    }
+  } catch (e) { console.warn('excel pictures', e); }
+  // cells and formatting: ExcelJS; when it cannot read a drawing part, read the sheets without drawings (pictures come from above)
+  let wb;
+  try { wb = await load(buf0); }
+  catch (e1) {
+    for (const n of Object.keys(z.files).filter(n => /^xl\/worksheets\/sheet\d+\.xml$/.test(n))) z.file(n, (await z.file(n).async('string')).replace(/<drawing\b[^>]*\/>/g, ''));
+    for (const n of Object.keys(z.files).filter(n => /^xl\/worksheets\/_rels\/.*\.rels$/.test(n))) z.file(n, (await z.file(n).async('string')).replace(/<Relationship\b[^>]*relationships\/drawing"[^>]*\/>/g, ''));
+    Object.keys(z.files).filter(n => n.startsWith('xl/drawings/')).forEach(n => z.remove(n));
+    wb = await load(await z.generateAsync({ type: 'arraybuffer' }));
+  }
+  wb._fvPics = pics; const note = '';
+  const sheets = wb.worksheets.filter(w => !w.state || w.state === 'visible'); if (!sheets.length) throw new Error('no visible sheet');
+  body.innerHTML = (sheets.length > 1 ? `<select class="fsel" id="fv-tab" style="margin-bottom:8px;max-width:100%">${sheets.map((w, i) => `<option value="${i}">${friX(w.name)}</option>`).join('')}</select>` : '') + '<div id="fv-xl"></div>';
+  const show = i => { const r = fvSheetHtml(wb, sheets[i]), host = g('fv-xl'); host.innerHTML = r.html; fvZoom(body, host, r.width + 20); };
+  if (g('fv-tab')) g('fv-tab').onchange = e => show(+e.target.value);
+  show(0);
+  if (note) body.insertAdjacentHTML('beforeend', `<div class="fv-msg">${friX(note)}</div>`);
+}
 async function friViewFile(i){
   const row = (window._friFileRows || [])[i]; if (!row) return;
   const blob = await friIdbGet(row.key);
@@ -2379,12 +2514,16 @@ async function friViewFile(i){
         const c = document.createElement('canvas'); c.className = 'fv-page'; c.width = vp.width; c.height = vp.height; c.style.width = (vp.width / dpr) + 'px';
         body.appendChild(c); await pg.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
       }
+    } else if (/^(xlsx|xlsm)$/.test(ext) && await fvXlsx(blob, body).then(() => true, e => { console.warn('formatted Excel view', e); return false; })) {
+      // formatted Excel view shown
     } else if (/^(xlsx|xlsm|xls|csv)$/.test(ext)) {
       const wb = XLSX.read(new Uint8Array(await blob.arrayBuffer()), { type:'array', cellDates:true });
       const show = n => { const h = XLSX.utils.sheet_to_html(wb.Sheets[n], { header:'', footer:'' }); g('fv-sheet').innerHTML = h.replace(/<script[\s\S]*?<\/script>/gi, ''); };
       body.innerHTML = (wb.SheetNames.length > 1 ? `<select class="fsel" id="fv-tab" style="margin-bottom:8px;max-width:100%">${wb.SheetNames.map(n => `<option>${friX(n)}</option>`).join('')}</select>` : '') + '<div class="fv-sheet" id="fv-sheet"></div>';
       if (g('fv-tab')) g('fv-tab').onchange = e => show(e.target.value);
       show(wb.SheetNames[0]);
+    } else if ((ext === 'docx' || ext === 'docm') && await fvDocx(blob, body).then(() => true, e => { console.warn('formatted Word view', e); return false; })) {
+      // formatted Word view shown
     } else if (ext === 'docx' || ext === 'docm') {
       const z = await friUnzip(await blob.arrayBuffer());
       const xml = new TextDecoder().decode(await z.read('word/document.xml'));
